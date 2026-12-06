@@ -153,3 +153,40 @@ html,body{margin:0;height:100%;background:#0b2a3d;-webkit-user-select:none;user-
 .xc svg{fill:#0f7c86;stroke:#fff;stroke-width:1.6;stroke-linejoin:round;left:-13px;top:-13px;width:26px;height:26px}
 .xw b,.xc b{position:absolute;top:11px;left:0;transform:translateX(-50%);font:700 11px -apple-system,system-ui,sans-serif;color:#0b2a3d;white-space:nowrap;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff}
 .xc b{top:14px;color:#0f5f67}
+
+/* Race mode (race.js) */
+.sumrow{display:flex;align-items:flex-end;gap:8px}
+.sumrow #summary{flex:1;min-width:0}
+.rbtns{display:flex;gap:6px;flex:none}
+.explore .rbtns{display:none}
+#racebtn{background:#eb6834;border-color:#eb6834}
+.racing #coursebar,.racing .tools,.racing #layers,.racing #timer{display:none}
+#race[hidden],#resume[hidden]{display:none}
+#resume{display:flex;align-items:center;gap:8px;font-weight:600}
+#resume span{flex:1}
+#race{display:flex;flex-direction:column;gap:6px}
+.rtop{display:flex;align-items:center;gap:8px}
+.rto{flex:1;min-width:0;text-align:center;line-height:1.25}
+.rto small{display:block;font-size:11px;color:#52514e;text-transform:uppercase;letter-spacing:.04em}
+.rto b{font-size:18px}
+.rto span{color:#3b3a37}
+.rto .side{font:700 11px system-ui;padding:1px 5px;border-radius:4px;color:#fff;vertical-align:2px}
+.rto .side.port{background:#c62828}.rto .side.stbd{background:#2e7d32}
+.rbig{display:flex;gap:10px}
+.rbig>div{flex:1;text-align:center;background:#0b2a3d;color:#fff;border-radius:12px;padding:6px 4px 5px}
+.rbig b{display:block;white-space:nowrap;font:700 42px/1.05 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.rbig i{font-style:normal;font-size:18px;margin-left:3px}
+.rbig small{font-size:11px;opacity:.8;text-transform:uppercase;letter-spacing:.04em}
+.rsteer{text-align:center;font-size:20px;font-weight:600;padding:6px;border-radius:10px;background:#eef0f2;color:#0b2a3d}
+.rsteer b{font-size:24px}
+.rsteer.ok{background:#2e7d32;color:#fff}
+.rsteer.far{background:#eb6834;color:#fff}
+.rsteer.idle{font-size:14px;font-weight:500;color:#52514e}
+.rstats{display:flex;justify-content:space-between;font-size:13px;color:#3b3a37;font-variant-numeric:tabular-nums}
+.rstats b{font-size:16px;color:#111}
+.rfoot{display:flex;align-items:center;gap:8px}
+.rfoot>div{flex:1;min-width:0}
+.rtime{font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}
+.rgps{font-size:11px;color:#52514e}
+.rfoot .btn{height:38px}
+.rfoot .btn[hidden]{display:none}

@@ -387,4 +387,5 @@ Promise.all([marksReady, Promise.all(EVENT_URLS.map(u => fetch(u).then(r => r.js
   select.onchange = () => draw(select.value);
   bar.hidden = false;  // before drawing: the fit leaves room for the bar
   explore.show();
+  race.offerResume();
 }).catch(() => showStatus('Could not load courses', 5000));
