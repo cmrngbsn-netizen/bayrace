@@ -3,6 +3,8 @@
 // the next mark of the course on screen, with how far to turn to point at it. The next mark moves
 // on by itself within ARRIVE of a mark; ◀ ▶ override. The screen is kept awake (a web app gets no
 // GPS while the phone is locked), and the track is saved on the device so a reload can resume it.
+// Before the start: ping the two ends of the line for distance to it, time to burn and the favored end.
+// ▾ shrinks the panel to one line so the rest of the app (Tides & Wind, Layers) can be used meanwhile.
 const race = (() => {
   const VAR = 12.8;        // magnetic variation, ° east (San Francisco Bay, 2026)
   const ARRIVE = 50;       // m: this close to a mark counts as there
@@ -10,7 +12,8 @@ const race = (() => {
   const KT = 1.943844;     // per m/s
   const panel = document.getElementById('race'), btn = document.getElementById('racebtn');
   const layer = L.layerGroup().addTo(map);
-  let on = null;           // {event, course, idx, t0, track: [[s, lat, lon]], fixes, cog, sog, follow, lock}
+  // {event, course, idx, t0, track: [[s, lat, lon]], line: {boat, pin}, startAt, min, fixes, cog, sog, follow, lock}
+  let on = null;
 
   const pad = n => String(n).padStart(2, '0');
   const deg = d => `${pad(Math.round(((d % 360) + 360) % 360) || 360).padStart(3, '0')}°`;
@@ -18,10 +21,19 @@ const race = (() => {
   const meters = (a, b) => nm(a, b) * 1852;
   const bearing = (a, b) => (Math.atan2((b.lng - a.lng) * Math.cos(a.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360;
   const clock = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`; };
+  const len = m => m < 185 ? `${Math.round(m)}<i>m</i>` : `${(m / 1852).toFixed(2)}<i>nm</i>`;
+  const plain = h => h.replace(/<i>/g, ' ').replace(/<[^>]+>/g, '');
 
   // The marks to sail to, in order, then the finish.
   const targets = () => [...current.marks.map(t => { const [id, side] = t.split('-'); return {id, side, pos: markPos(id), island: !!(event.marks[id] || {}).island}; }).filter(t => t.pos),
     {id: 'Finish', pos: L.latLng(event.finish.lat, event.finish.lon)}];
+  // The gun: synced on the water, else the race window's start (Tides & Wind), today.
+  const startTime = () => {
+    if (on.startAt) return on.startAt;
+    const w = conditions.span();
+    if (!w) return null;
+    const [H, M] = w.start.split(':'), d = new Date(); d.setHours(+H, +M, 0, 0); return +d;
+  };
 
   // ---- GPS ----
   function fix(p) {
@@ -58,51 +70,125 @@ const race = (() => {
   }
   const fail = e => { on && (on.err = e.code === 1 ? 'Location is off for this site: allow it in Settings › Safari' : 'Waiting for GPS…'); show(); };
 
+  // ---- the start line ----
+  // Flat x/y in meters from the boat end; the course side is the side the first mark is on.
+  function lineInfo() {
+    const ln = on.line;
+    if (!ln || !ln.boat || !ln.pin) return null;
+    const B = L.latLng(ln.boat), P = L.latLng(ln.pin), k = Math.cos(B.lat * Math.PI / 180);
+    const xy = p => ({x: (p.lng - B.lng) * 111320 * k, y: (p.lat - B.lat) * 110540});
+    const p = xy(P), L0 = Math.hypot(p.x, p.y);
+    if (L0 < 10) return null;
+    const u = {x: p.x / L0, y: p.y / L0}, f = xy(targets()[0].pos);
+    let n = {x: -u.y, y: u.x};
+    if (f.x * n.x + f.y * n.y < 0) n = {x: -n.x, y: -n.y};
+    const out = {B, P, length: L0, brg: bearing(B, P)};
+    if (on.here) {
+      const h = xy(on.here), along = h.x * u.x + h.y * u.y, d = h.x * n.x + h.y * n.y;
+      const beyond = along < 0 ? -along : along > L0 ? along - L0 : 0;
+      out.over = d > 0;  // on the course side
+      out.dist = Math.hypot(d, beyond);
+      out.toLine = on.sog >= MIN_KT ? out.dist / (on.sog / KT) : null;  // s, straight at the line at this speed
+    }
+    // Favored end (forecast wind for the start hour): the one further upwind, or further downwind
+    // when the first mark is downwind; by how far.
+    if (on.wind != null) {
+      const r = on.wind * Math.PI / 180, w = {x: Math.sin(r), y: Math.cos(r)}, upStart = w.x * n.x + w.y * n.y > 0;
+      const up = (p.x * w.x + p.y * w.y) * (upStart ? 1 : -1);
+      out.fav = Math.abs(up) < 3 ? 'Square line' : `${up > 0 ? 'Pin' : 'Boat'} end favored by ${Math.round(Math.abs(up))} m`;
+    }
+    return out;
+  }
+  async function loadWind() {
+    const s = startTime(), ln = on.line;
+    if (!s || !ln || !ln.boat) return;
+    const d = new Date(s), at = L.latLng(ln.boat), day = conditions.ymd(d);
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${at.lat.toFixed(3)}&longitude=${at.lng.toFixed(3)}&hourly=wind_direction_10m,wind_speed_10m&wind_speed_unit=kn&timezone=America%2FLos_Angeles&forecast_days=2&models=gfs_seamless`;
+    const date = `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}`;
+    const r = await conditions.cached(url, `omline:${day}`, 30 * 60e3, res => {
+      const i = res.hourly.time.findIndex(t => t.startsWith(date));
+      return {d: res.hourly.wind_direction_10m.slice(i, i + 24), s: res.hourly.wind_speed_10m.slice(i, i + 24)};
+    });
+    if (!on || !r) return;
+    const h = d.getHours() + (d.getMinutes() >= 30);
+    on.wind = r.data.d[Math.min(h, 23)]; on.windKt = r.data.s[Math.min(h, 23)];
+    show();
+  }
+
   // ---- screen ----
   function show() {
     if (!on) return;
-    const T = targets(), tg = T[Math.min(on.idx, T.length - 1)], here = on.here;
+    const T = targets(), tg = T[Math.min(on.idx, T.length - 1)], here = on.here, start = startTime(), now = Date.now();
+    const pre = start && now < start && !on.done && on.idx === 0;
     const brg = here && bearing(here, tg.pos), dist = here && meters(here, tg.pos);
     const diff = brg != null && on.cog != null ? ((brg - on.cog + 540) % 360) - 180 : null;
     const vmg = diff != null ? on.sog * Math.cos(diff * Math.PI / 180) : null;
-    const w = conditions.span(), start = w && (() => { const [H, M] = w.start.split(':'), d = new Date(); d.setHours(+H, +M, 0, 0); return d; })();
-    const tl = on.done ? `Finished in ${clock((on.done - start) / 1000)}` : !start ? '' : Date.now() < start ? `Start in ${clock((start - Date.now()) / 1000)}` : `Racing ${clock((Date.now() - start) / 1000)}`;
+    const li = lineInfo(), q = s => panel.querySelector(s);
     const side = tg.side ? `<span class="side ${tg.side === 'P' ? 'port' : 'stbd'}">${tg.side === 'P' ? 'PORT' : 'STBD'}</span>` : '';
     const nick = tg.id === 'Finish' ? '' : info(tg.id).nick || info(tg.id).place || '';
-    panel.querySelector('.rto').innerHTML = `<small>${on.idx + 1} of ${T.length}</small><b>${tg.id === 'Finish' ? 'Finish' : `To ${tg.id}`}</b> ${nick ? `<span>${nick}</span>` : ''} ${side}`;
-    panel.querySelector('.rbrg').textContent = brg == null ? '---°' : deg(mag(brg));
-    panel.querySelector('.rdist').innerHTML = dist == null ? '--' : dist < 185 ? `${Math.round(dist)}<i>m</i>` : `${(dist / 1852).toFixed(2)}<i>nm</i>`;
-    const st = panel.querySelector('.rsteer');
-    st.className = 'rsteer' + (diff == null ? ' idle' : Math.abs(diff) <= 5 ? ' ok' : Math.abs(diff) > 20 ? ' far' : '');
-    st.innerHTML = !here ? (on.err || 'Waiting for GPS…') : diff == null ? `Moving too slowly for a course reading (under ${MIN_KT} kt)`
-      : Math.abs(diff) <= 5 ? 'On course ✓' : diff > 0 ? `Steer <b>${Math.round(diff)}°</b> right ▶` : `◀ Steer <b>${Math.round(-diff)}°</b> left`;
-    if (tg.island && here) st.innerHTML += ' · round the island, then ▶';
-    panel.querySelector('.rstats').innerHTML = [
-      `COG <b>${on.cog == null ? '---°' : deg(mag(on.cog))}</b>`, `SOG <b>${on.sog == null ? '--' : on.sog.toFixed(1)}</b> kt`,
-      `VMG <b>${vmg == null ? '--' : vmg.toFixed(1)}</b> kt`, `ETA <b>${vmg > 0.3 ? clock(dist / 1852 / vmg * 3600) : '--'}</b>`].map(s => `<span>${s}</span>`).join('');
-    panel.querySelector('.rtime').textContent = tl;
-    panel.querySelector('.rgps').textContent = (on.acc != null ? `GPS ±${Math.round(on.acc)} m` : '') + (on.lock ? '' : ' · screen may lock: set Auto-Lock to Never');
-    panel.querySelector('[data-a=center]').hidden = on.follow;
+    const steerWords = diff == null ? '' : Math.abs(diff) <= 5 ? 'on course' : diff > 0 ? `steer ${Math.round(diff)}° R` : `steer ${Math.round(-diff)}° L`;
+    q('.rto').innerHTML = `<small>${on.idx + 1} of ${T.length}</small><b>${tg.id === 'Finish' ? 'Finish' : `To ${tg.id}`}</b> ${nick ? `<span>${nick}</span>` : ''} ${side}`;
 
-    // map: trail, boat, line to the mark, the arrival ring
+    let big, mini;
+    const [b1, b2] = panel.querySelectorAll('.rbig>div'), st = q('.rsteer');
+    if (pre) {
+      // Before the gun: the line, when both ends are pinged; else the countdown and the first mark.
+      const left = (start - now) / 1000, burn = li && li.toLine != null && !li.over ? left - li.toLine : null;
+      big = li && li.dist != null
+        ? [[li.over ? `OCS ${len(li.dist)}` : len(li.dist), li.over ? 'Over the line!' : 'To the line', li.over ? ' bad' : ''],
+          [burn == null ? '--' : burn >= 0 ? clock(burn) : `-${clock(-burn)}`, burn == null ? 'Time to burn (sail faster)' : burn >= 0 ? 'Time to burn' : 'Late — go now', burn != null && burn < 0 ? ' bad' : '']]
+        : [[clock(left), 'Start in', ''], [brg == null ? '---°' : deg(mag(brg)), 'First mark (magnetic)', '']];
+      st.className = 'rsteer idle';
+      st.innerHTML = !here ? (on.err || 'Waiting for GPS…')
+        : !on.line || !on.line.boat ? 'Sail past the committee boat and tap <b>Ping boat</b>'
+        : !on.line.pin ? 'Now sail past the pin and tap <b>Ping pin</b>'
+        : !li ? 'The two ends are too close: ping them again'
+        : `${li.fav ? `<b>${li.fav}</b> · ` : ''}Line ${deg(mag(li.brg))}M, ${Math.round(li.length)} m${on.wind != null ? ` · wind ${deg(mag(on.wind))}M ${Math.round(on.windKt)} kt (forecast)` : ''}`;
+      mini = `Start ${clock(left)}${li && li.dist != null ? ` · ${li.over ? 'OCS ' : 'line '}${plain(len(li.dist))}` : ''}${big[1][1] === 'Time to burn' ? ` · burn ${plain(big[1][0])}` : ''}`;
+    } else {
+      big = [[brg == null ? '---°' : deg(mag(brg)), 'To the mark (magnetic)', ''], [dist == null ? '--' : len(dist), 'Distance', '']];
+      st.className = 'rsteer' + (diff == null ? ' idle' : Math.abs(diff) <= 5 ? ' ok' : Math.abs(diff) > 20 ? ' far' : '');
+      st.innerHTML = !here ? (on.err || 'Waiting for GPS…') : diff == null ? `Moving too slowly for a course reading (under ${MIN_KT} kt)`
+        : Math.abs(diff) <= 5 ? 'On course ✓' : diff > 0 ? `Steer <b>${Math.round(diff)}°</b> right ▶` : `◀ Steer <b>${Math.round(-diff)}°</b> left`;
+      if (tg.island && here) st.innerHTML += ' · round the island, then ▶';
+      mini = `${tg.id === 'Finish' ? 'Finish' : `To ${tg.id}`} · ${plain(big[0][0])}M · ${plain(big[1][0])}${steerWords ? ` · ${steerWords}` : ''}`;
+    }
+    [b1, b2].forEach((b, i) => { b.className = big[i][2].trim(); b.querySelector('b').innerHTML = big[i][0]; b.querySelector('small').textContent = big[i][1]; });
+    q('.rline').hidden = !pre;
+    q('[data-a=boat]').classList.toggle('alt', !(on.line && on.line.boat));
+    q('[data-a=pin]').classList.toggle('alt', !(on.line && on.line.pin));
+    q('.rstats').innerHTML = [
+      `COG <b>${on.cog == null ? '---°' : deg(mag(on.cog))}</b>`, `SOG <b>${on.sog == null ? '--' : on.sog.toFixed(1)}</b> kt`,
+      ...(pre ? [] : [`VMG <b>${vmg == null ? '--' : vmg.toFixed(1)}</b> kt`, `ETA <b>${vmg > 0.3 ? clock(dist / 1852 / vmg * 3600) : '--'}</b>`])].map(s => `<span>${s}</span>`).join('');
+    q('.rtime').textContent = on.done ? `Finished in ${clock((on.done - start) / 1000)}` : !start ? '' : pre ? `Start in ${clock((start - now) / 1000)}` : `Racing ${clock((now - start) / 1000)}`;
+    q('.rgps').textContent = (on.acc != null ? `GPS ±${Math.round(on.acc)} m` : '') + (on.lock ? '' : ' · screen may lock: set Auto-Lock to Never');
+    q('[data-a=center]').hidden = on.follow;
+    q('.rmini span').textContent = here ? mini : (on.err || 'Waiting for GPS…');
+    document.body.classList.toggle('racemin', !!on.min);
+
+    // map: trail, the line, boat, line to the mark, the arrival ring
     layer.clearLayers();
     L.polyline(on.track.map(p => [p[1], p[2]]), {color: '#eb6834', weight: 3, opacity: 0.8, interactive: false}).addTo(layer);
-    if (!tg.island) L.circle(tg.pos, {radius: ARRIVE, color: '#eb6834', weight: 2, fill: false, dashArray: '4 4', interactive: false}).addTo(layer);
+    if (on.line) ['boat', 'pin'].forEach(k => on.line[k] && L.marker(on.line[k], {interactive: false, keyboard: false, icon: L.divIcon({className: 'rend', iconSize: [0, 0], html: `<span>${k === 'boat' ? 'Boat' : 'Pin'}</span>`})}).addTo(layer));
+    if (li) L.polyline([li.B, li.P], {color: '#c62828', weight: 3, interactive: false}).addTo(layer);
+    if (!tg.island && !pre) L.circle(tg.pos, {radius: ARRIVE, color: '#eb6834', weight: 2, fill: false, dashArray: '4 4', interactive: false}).addTo(layer);
     if (here) {
-      L.polyline([here, tg.pos], {color: '#eb6834', weight: 2.5, dashArray: '8 6', interactive: false}).addTo(layer);
-      const boat = L.marker(here, {interactive: false, keyboard: false, zIndexOffset: 2000, icon: L.divIcon({className: 'boat', iconSize: [0, 0],
-        html: `<svg viewBox="-10 -14 20 28" style="transform:rotate(${on.cog || 0}deg)"><path class="hull" d="M0,-13 C6,-6 6,6 4,12 L-4,12 C-6,6 -6,-6 0,-13 Z"/><path class="sail" d="M0,-9 L0,8 C5,3 5,-4 0,-9 Z"/></svg>`})});
-      boat.addTo(layer);
-      if (on.follow) {  // keep the boat and the mark both in view, clear of the panel
-        const pad = {paddingTopLeft: [40, 60], paddingBottomRight: [40, dock.offsetHeight + 30]};
+      if (!pre) L.polyline([here, tg.pos], {color: '#eb6834', weight: 2.5, dashArray: '8 6', interactive: false}).addTo(layer);
+      L.marker(here, {interactive: false, keyboard: false, zIndexOffset: 2000, icon: L.divIcon({className: 'boat', iconSize: [0, 0],
+        html: `<svg viewBox="-10 -14 20 28" style="transform:rotate(${on.cog || 0}deg)"><path class="hull" d="M0,-13 C6,-6 6,6 4,12 L-4,12 C-6,6 -6,-6 0,-13 Z"/><path class="sail" d="M0,-9 L0,8 C5,3 5,-4 0,-9 Z"/></svg>`})}).addTo(layer);
+      if (on.follow) {  // keep the boat and what matters now (the line, or the mark) in view, clear of the panel
+        const want = pre ? (li ? [here, li.B, li.P] : [here]) : [here, tg.pos];
+        // Refit when something is off screen, or when it would all fit much closer in (closing on a mark).
         const inner = L.latLngBounds(map.containerPointToLatLng([40, 60]), map.containerPointToLatLng([map.getSize().x - 40, map.getSize().y - dock.offsetHeight - 30]));
-        if (!inner.contains(here) || !inner.contains(tg.pos) || map.getZoom() < 12) map.fitBounds(L.latLngBounds([here, tg.pos]), {...pad, maxZoom: 16});
+        const fit = {paddingTopLeft: [40, 60], paddingBottomRight: [40, dock.offsetHeight + 30], maxZoom: 16}, b = L.latLngBounds(want);
+        if (want.some(p => !inner.contains(p)) || Math.min(16, map.getBoundsZoom(b, false, L.point(80, dock.offsetHeight + 90))) - map.getZoom() >= 1.5) map.fitBounds(b, fit);
       }
     }
   }
 
   // ---- keeping state ----
-  const save = () => store.set('race', {event: on.event, course: on.course, idx: on.idx, t0: on.t0, track: on.track, done: on.done || null});
+  const save = () => store.set('race', {event: on.event, course: on.course, idx: on.idx, t0: on.t0, track: on.track, done: on.done || null,
+    line: on.line || null, startAt: on.startAt || null});
   async function wake() {
     try { on.lock = await navigator.wakeLock.request('screen'); on.lock.addEventListener('release', () => { if (on) { on.lock = null; show(); } }); } catch { on && (on.lock = null); }
     show();
@@ -114,18 +200,24 @@ const race = (() => {
     if (on || !current) return;
     stopPlay();
     on = {event: event.id, course: current.no, idx: saved ? saved.idx : 0, t0: saved ? saved.t0 : Math.round(Date.now() / 1000),
-      track: saved ? saved.track : [], done: saved && saved.done, fixes: [], follow: true, lock: null};
+      track: saved ? saved.track : [], done: saved && saved.done, line: saved && saved.line, startAt: saved && saved.startAt,
+      fixes: [], follow: true, lock: null};
     document.body.classList.add('racing');
     document.getElementById('cond').hidden = true; showLayers(false);
-    panel.innerHTML = `<div class="rtop"><button type="button" class="btn alt icon" data-a="prev" aria-label="Previous mark">◀</button><div class="rto"></div>`
-      + `<button type="button" class="btn alt icon" data-a="next" aria-label="Next mark">▶</button></div>`
-      + '<div class="rbig"><div><b class="rbrg"></b><small>To the mark (magnetic)</small></div><div><b class="rdist"></b><small>Distance</small></div></div>'
-      + '<div class="rsteer"></div><div class="rstats"></div>'
-      + '<div class="rfoot"><div><div class="rtime"></div><div class="rgps"></div></div><button type="button" class="btn alt" data-a="center">Center</button><button type="button" class="btn" data-a="stop">Stop</button></div>';
+    panel.innerHTML = '<button type="button" class="rmini" data-a="max" aria-label="Show the race panel"><span></span><b aria-hidden="true">▴</b></button><div class="rfull">'
+      + `<div class="rtop"><button type="button" class="btn alt icon" data-a="prev" aria-label="Previous mark">◀</button><div class="rto"></div>`
+      + `<button type="button" class="btn alt icon" data-a="next" aria-label="Next mark">▶</button><button type="button" class="btn alt icon" data-a="min" aria-label="Shrink the race panel">▾</button></div>`
+      + '<div class="rbig"><div><b></b><small></small></div><div><b></b><small></small></div></div>'
+      + '<div class="rsteer"></div>'
+      + '<div class="rline"><button type="button" class="btn alt" data-a="boat">Ping boat</button><button type="button" class="btn alt" data-a="pin">Ping pin</button>'
+      + '<button type="button" class="btn alt" data-a="sync" aria-label="Round the countdown to the nearest minute">Sync</button></div>'
+      + '<div class="rstats"></div>'
+      + '<div class="rfoot"><div><div class="rtime"></div><div class="rgps"></div></div><button type="button" class="btn alt" data-a="center">Center</button><button type="button" class="btn" data-a="stop">Stop</button></div></div>';
     panel.hidden = false;
     on.watch = navigator.geolocation.watchPosition(fix, fail, {enableHighAccuracy: true, maximumAge: 0, timeout: 20000});
     on.tick = setInterval(show, 1000);  // clocks keep moving between fixes
     wake();
+    loadWind();
     save();
     placeLabels();
   }
@@ -139,7 +231,7 @@ const race = (() => {
     store.set('race', null);
     if (done.track.length > 1) store.set('lastTrack', done);
     panel.hidden = true;
-    document.body.classList.remove('racing');
+    document.body.classList.remove('racing', 'racemin');
     layer.clearLayers();
     if (done.track.length > 1) L.polyline(done.track.map(p => [p[1], p[2]]), {color: '#eb6834', weight: 3, opacity: 0.6, interactive: false}).addTo(layer);
     sync();
@@ -163,13 +255,26 @@ const race = (() => {
   panel.addEventListener('click', e => {
     const a = e.target.closest('[data-a]');
     if (!a || !on) return;
-    const n = targets().length;
-    if (a.dataset.a === 'prev') on.idx = Math.max(0, on.idx - 1);
-    if (a.dataset.a === 'next') on.idx = Math.min(n - 1, on.idx + 1);
-    if (a.dataset.a === 'center') on.follow = true;
-    if (a.dataset.a === 'stop') return stop();
-    if (a.dataset.a !== 'center') { on.follow = true; save(); }
+    const n = targets().length, act = a.dataset.a;
+    if (act === 'stop') return stop();
+    if (act === 'prev') on.idx = Math.max(0, on.idx - 1);
+    if (act === 'next') on.idx = Math.min(n - 1, on.idx + 1);
+    if (act === 'min' || act === 'max') { on.min = act === 'min'; if (!on.min) { showLayers(false); document.getElementById('cond').hidden = true; } }
+    if (act === 'boat' || act === 'pin') {
+      if (!on.here) return showStatus('No GPS position yet', 3000);
+      on.line = {...on.line, [act]: [+on.here.lat.toFixed(6), +on.here.lng.toFixed(6)]};
+      showStatus(`${act === 'boat' ? 'Boat end' : 'Pin'} set here`, 2500);
+      if (act === 'boat') loadWind();
+    }
+    if (act === 'sync') {  // at a gun: round what's left to the whole minute
+      const s = startTime();
+      if (s) on.startAt = Date.now() + Math.round((s - Date.now()) / 60000) * 60000;
+      showStatus('Countdown synced to the minute', 2500);
+    }
+    on.follow = true;
+    save();
     show();
+    placeLabels();  // the panel changed height
   });
   btn.onclick = () => start();
 

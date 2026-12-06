@@ -153,11 +153,22 @@ html,body{margin:0;height:100%;background:#0b2a3d;-webkit-user-select:none;user-
 .rbtns{display:flex;gap:6px;flex:none}
 .explore .rbtns{display:none}
 #racebtn{background:#eb6834;border-color:#eb6834}
-.racing #coursebar,.racing .tools,.racing #layers{display:none}
+.racing #coursebar,.racing:not(.racemin) .tools,.racing:not(.racemin) #layers{display:none}
 #race[hidden],#resume[hidden]{display:none}
 #resume{display:flex;align-items:center;gap:8px;font-weight:600}
 #resume span{flex:1}
 #race{display:flex;flex-direction:column;gap:6px}
+.rfull{display:flex;flex-direction:column;gap:6px}
+.racemin .rfull{display:none}
+.rmini{display:none;align-items:center;gap:8px;width:100%;min-height:40px;padding:6px 12px;border:0;border-radius:10px;background:#0b2a3d;color:#fff;font:600 16px -apple-system,system-ui,sans-serif;text-align:left;font-variant-numeric:tabular-nums;cursor:pointer}
+.rmini span{flex:1;min-width:0}
+.racemin .rmini{display:flex}
+.rline{display:flex;gap:6px}
+.rline[hidden]{display:none}
+.rline .btn{flex:1;height:38px;padding:0 6px}
+.rbig>div.bad{background:#c62828}
+.rend{background:none;border:0}
+.rend span{position:absolute;transform:translate(-50%,-50%);background:#c62828;color:#fff;font:700 11px system-ui;padding:2px 5px;border-radius:5px;white-space:nowrap}
 .rtop{display:flex;align-items:center;gap:8px}
 .rto{flex:1;min-width:0;text-align:center;line-height:1.25}
 .rto small{display:block;font-size:11px;color:#52514e;text-transform:uppercase;letter-spacing:.04em}
