@@ -35,7 +35,7 @@ const explore = (() => {
   const arrows = L.layerGroup();
   map.createPane('wash').style.zIndex = 350;  // above the chart, below course lines and markers
   const wash = L.DomUtil.create('canvas', 'xwash', map.getPane('wash'));
-  let on = false, mode = store.get('xmode') === 'current' ? 'current' : 'wind', day, hour, water, wind, windTried = false, cur = new Map(), curTried = 0, hidMarks = [];
+  let on = false, layersOn = {wind: true, current: false, ...store.get('xshow')}, day, hour, water, wind, windTried = false, cur = new Map(), curTried = 0, hidMarks = [];
 
   const waterReady = fetch('data/water.json').then(r => r.json()).then(w => water = w).catch(() => showStatus('Could not load the conditions map', 5000));
   const h12 = h => new Date(2000, 0, 1, h).toLocaleTimeString([], {hour: 'numeric'});
@@ -62,7 +62,7 @@ const explore = (() => {
       curTried++;
       const cp = c.res[0] && c.res[0].data.current_predictions, p = cp && cp.cp[0];
       if (p) cur.set(id, {pts: c.pts, flood: p.meanFloodDir, ebb: p.meanEbbDir});
-      if (on && mode === 'current') render();
+      if (on && layersOn.current) render();
     }));
   }
   // Wind at point i for the slider hour, or null.
@@ -76,36 +76,36 @@ const explore = (() => {
   };
 
   // ---- drawing ----
-  // Arrows closer than this (px) to one already drawn are left off, so labels never collide.
-  const GAP = 38;
+  // An arrow that would come closer than this (px, plus the other's reach) to one already drawn is
+  // left off, so arrows and labels never collide. A current arrow reaches further (its tag, and a fast one is drawn longer).
+  const GAP = 19;
   function render() {
     arrows.clearLayers();
-    const shown = [], room = ll => { const q = map.latLngToContainerPoint(ll); if (shown.some(p => p.distanceTo(q) < GAP)) return false; shown.push(q); return true; };
+    const shown = [], room = (ll, r = GAP) => { const q = map.latLngToContainerPoint(ll); if (shown.some(p => p.q.distanceTo(q) < p.r + r)) return false; shown.push({q, r}); return true; };
     timeEl.textContent = `${dayName()} ${h12(hour)}`;
-    modeEl.querySelectorAll('button').forEach(b => { b.classList.toggle('alt', b.dataset.m !== mode); b.setAttribute('aria-pressed', b.dataset.m === mode); });
-    if (mode === 'wind') {
-      if (water && wind) water.points.forEach((p, i) => {
-        const w = windAt(i);
-        if (!w || !room(p)) return;
-        const shape = w.s < 1 ? '<circle r="4"/>' : '<path d="M0,-10 L6.5,7 L0,3.5 L-6.5,7 Z"/>';
-        L.marker(p, {interactive: false, keyboard: false, icon: L.divIcon({className: 'xw', iconSize: [0, 0],
-          html: `<svg viewBox="-12 -12 24 24" style="transform:rotate(${(w.d + 180) % 360}deg);fill:${color(w.s)}">${shape}</svg><b>${w.s}</b>`})}).addTo(arrows);
-      });
-      const age = wind && (wind.stale ? `Offline — forecast from ${ago(wind.t)}` : `Updated ${ago(wind.t)}`);
-      legend.innerHTML = `<div class="xscale" style="background:linear-gradient(to right,${RAMP.map(([s, c]) => `${c} ${s / 34 * 100}%`).join(',')})"></div>`
+    modeEl.querySelectorAll('button').forEach(b => { const v = layersOn[b.dataset.m]; b.classList.toggle('alt', !v); b.setAttribute('aria-pressed', v); });
+    // Current first: there are few stations and each is one spot; a wind arrow that would crowd one
+    // is left off (the wash still shows the wind there).
+    if (layersOn.current) STATIONS.forEach(([id, , lat, lon]) => {
+      const v = curAt(id), c = cur.get(id), sp = Math.abs(v), k = 0.75 + Math.min(sp, 4) / 4;  // longer arrow, faster water
+      if (v == null || !room([lat, lon], Math.max(31, 13 * k + 8))) return;  // its tag hangs ~30 px below
+      const shape = sp < 0.1 ? '<circle r="4"/>' : '<path d="M0,-12 L6,-2 L2,-2 L2,11 L-2,11 L-2,-2 L-6,-2 Z"/>';
+      L.marker([lat, lon], {interactive: false, keyboard: false, zIndexOffset: 500, icon: L.divIcon({className: 'xc', iconSize: [0, 0],
+        html: `<svg viewBox="-13 -13 26 26" style="transform:rotate(${v > 0 ? c.flood : c.ebb}deg) scale(${k})">${shape}</svg><b>${sp < 0.1 ? 'slack' : sp.toFixed(1)}</b>`})}).addTo(arrows);
+    });
+    if (layersOn.wind && water && wind) water.points.forEach((p, i) => {
+      const w = windAt(i);
+      if (!w || !room(p)) return;
+      const shape = w.s < 1 ? '<circle r="4"/>' : '<path d="M0,-10 L6.5,7 L0,3.5 L-6.5,7 Z"/>';
+      L.marker(p, {interactive: false, keyboard: false, icon: L.divIcon({className: 'xw', iconSize: [0, 0],
+        html: `<svg viewBox="-12 -12 24 24" style="transform:rotate(${(w.d + 180) % 360}deg);fill:${color(w.s)}">${shape}</svg><b>${w.s}</b>`})}).addTo(arrows);
+    });
+    const age = wind && (wind.stale ? `Offline — forecast from ${ago(wind.t)}` : `Updated ${ago(wind.t)}`);
+    legend.innerHTML = (layersOn.wind ? `<div class="xscale" style="background:linear-gradient(to right,${RAMP.map(([s, c]) => `${c} ${s / 34 * 100}%`).join(',')})"></div>`
         + `<div class="xticks">${[0, 10, 20, 30].map(s => `<span style="left:${s / 34 * 100}%">${s}</span>`).join('')}<span class="u">kt</span></div>`
-        + `<div class="xnote">${wind ? `Arrows fly downwind · HRRR model · ${age}` : !water ? '' : windTried ? 'Wind forecast unavailable: no connection, and none saved on this phone yet' : 'Loading wind forecast…'}</div>`;
-    } else {
-      STATIONS.forEach(([id, , lat, lon]) => {
-        const v = curAt(id), c = cur.get(id);
-        if (v == null || !room([lat, lon])) return;
-        const sp = Math.abs(v), k = 0.75 + Math.min(sp, 4) / 4;  // longer arrow, faster water
-        const shape = sp < 0.1 ? '<circle r="4"/>' : '<path d="M0,-12 L6,-2 L2,-2 L2,11 L-2,11 L-2,-2 L-6,-2 Z"/>';
-        L.marker([lat, lon], {interactive: false, keyboard: false, icon: L.divIcon({className: 'xc', iconSize: [0, 0],
-          html: `<svg viewBox="-13 -13 26 26" style="transform:rotate(${v > 0 ? c.flood : c.ebb}deg) scale(${k})">${shape}</svg><b>${sp < 0.1 ? 'slack' : sp.toFixed(1)}</b>`})}).addTo(arrows);
-      });
-      legend.innerHTML = `<div class="xnote">Tidal current, kt · arrows show where the water flows · NOAA predictions${curTried < STATIONS.length ? ` · loading ${STATIONS.length - curTried} more…` : cur.size < STATIONS.length ? ` · ${STATIONS.length - cur.size} stations unavailable (no connection?)` : ''}</div>`;
-    }
+        + `<div class="xnote"><span class="kw"></span>Wind: colored by speed, pointing downwind · ${wind ? `HRRR model · ${age}` : !water ? '' : windTried ? 'unavailable: no connection, and none saved on this phone yet' : 'loading…'}</div>` : '')
+      + (layersOn.current ? `<div class="xnote"><span class="kc">1.2</span>Current: where the water flows, kt · NOAA${curTried < STATIONS.length ? ` · loading ${STATIONS.length - curTried} more…` : cur.size < STATIONS.length ? ` · ${STATIONS.length - cur.size} stations unavailable (no connection?)` : ''}</div>` : '')
+      + (!layersOn.wind && !layersOn.current ? '<div class="xnote">Turn on Wind or Current to see the forecast</div>' : '');
     drawWash();
   }
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
@@ -116,7 +116,7 @@ const explore = (() => {
     wash.width = size.x * dpr; wash.height = size.y * dpr; wash.style.width = size.x + 'px'; wash.style.height = size.y + 'px';
     L.DomUtil.setPosition(wash, map.containerPointToLayerPoint([0, 0]));
     wash.style.opacity = 1;
-    if (!on || mode !== 'wind' || !wind || !water) return;
+    if (!on || !layersOn.wind || !wind || !water) return;
     const P = water.points.map((p, i) => ({q: map.latLngToContainerPoint(p), w: windAt(i)})).filter(p => p.w);
     if (!P.length) return;
     const S = 8, w = Math.ceil(size.x / S) + 1, h = Math.ceil(size.y / S) + 1, off = document.createElement('canvas');
@@ -136,7 +136,7 @@ const explore = (() => {
     ctx.beginPath();
     for (const poly of water.water) for (const ring of poly) ring.forEach((ll, i) => { const q = map.latLngToContainerPoint(ll); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); });
     ctx.clip('evenodd');
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = layersOn.current ? 0.4 : 0.55;  // lighter under the current arrows
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(off, 0, 0, w * S, h * S);
   }
@@ -167,7 +167,7 @@ const explore = (() => {
 
   // ---- mode ----
   slider.oninput = () => { hour = +slider.value; map.closePopup(); render(); };
-  modeEl.onclick = e => { const b = e.target.closest('button'); if (b) { mode = b.dataset.m; store.set('xmode', mode); render(); } };
+  modeEl.onclick = e => { const b = e.target.closest('button'); if (b) { layersOn[b.dataset.m] = !layersOn[b.dataset.m]; store.set('xshow', layersOn); render(); } };
 
   async function show() {
     if (on) return;
