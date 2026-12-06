@@ -1,0 +1,398 @@
+{
+ "id": "syc-chili-midwinter-2027",
+ "name": "SYC Chili Midwinter Series 2026–27",
+ "short": "SYC Chili",
+ "source": "SYC 2026–2027 Chili Midwinter Series SI (as amended, Amendment 1, Nov 1 2026)",
+ "start": {
+  "lat": 37.847,
+  "lon": -122.4535,
+  "name": "Start",
+  "desc": "Orange flag on the SYC signal boat to an inflatable. The SI doesn't say where; shown about 0.2 nm north of Little Harding, where the SI distances put it"
+ },
+ "finish": {
+  "lat": 37.847,
+  "lon": -122.4535,
+  "name": "Finish",
+  "desc": "Same line as the start. Courses 4–25: don't sail through the line after the first leg, or cross it before your last leg"
+ },
+ "marks": {
+  "2": {
+   "ref": "N",
+   "nick": "Sausalito Channel",
+   "desc": "Sausalito Channel entrance marker “2” (YRA N)"
+  },
+  "6": {
+   "ref": "6",
+   "desc": "“Ft. Mason”, 200 yards N of Ft. Mason (may be replaced by an inflatable)"
+  },
+  "8": {
+   "ref": "8"
+  },
+  "12": {
+   "ref": "12",
+   "nick": "Little Harding"
+  },
+  "15": {
+   "ref": "15",
+   "nick": "Hank Easom"
+  },
+  "16": {
+   "ref": "16",
+   "nick": "Blackaller"
+  },
+  "17": {
+   "ref": "17",
+   "nick": "Harding Rock"
+  },
+  "18": {
+   "ref": "18",
+   "nick": "Blossom Rock"
+  },
+  "LM": {
+   "lat": 37.851,
+   "lon": -122.444,
+   "approx": true,
+   "wind": true,
+   "type": "Inflatable",
+   "colors": [
+    "Orange"
+   ],
+   "place": "Leeward Mark",
+   "desc": "Orange inflatable to leeward of the signal boat — place on race day"
+  },
+  "W": {
+   "lat": 37.8403,
+   "lon": -122.4681,
+   "approx": true,
+   "wind": true,
+   "type": "Inflatable",
+   "colors": [],
+   "place": "Windward Mark",
+   "desc": "Dropped windward mark — place on race day"
+  },
+  "L": {
+   "lat": 37.8478,
+   "lon": -122.451,
+   "approx": true,
+   "wind": true,
+   "type": "Inflatable",
+   "colors": [],
+   "place": "Leeward Mark",
+   "desc": "Dropped leeward mark; the signal boat may be to windward or leeward of it — place on race day"
+  }
+ },
+ "courses": [
+  {
+   "no": "1",
+   "section": "Dropped marks",
+   "marks": [
+    "W-P"
+   ]
+  },
+  {
+   "no": "2",
+   "section": "Dropped marks",
+   "marks": [
+    "W-P",
+    "L-P",
+    "W-P"
+   ]
+  },
+  {
+   "no": "3",
+   "section": "Dropped marks",
+   "marks": [
+    "W-P",
+    "L-P",
+    "W-P",
+    "L-P",
+    "W-P"
+   ]
+  },
+  {
+   "no": "4",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "15-P"
+   ],
+   "dist": 1.5
+  },
+  {
+   "no": "5",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "15-P",
+    "LM-P"
+   ],
+   "dist": 2.9
+  },
+  {
+   "no": "6",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "15-P",
+    "17-P",
+    "LM-P"
+   ],
+   "dist": 3.5
+  },
+  {
+   "no": "7",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "15-P",
+    "LM-P",
+    "15-P"
+   ],
+   "dist": 4.9
+  },
+  {
+   "no": "8",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "15-P",
+    "LM-P",
+    "15-P",
+    "LM-P"
+   ],
+   "dist": 5.8
+  },
+  {
+   "no": "9",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "15-P",
+    "17-P",
+    "LM-P",
+    "15-P",
+    "LM-P"
+   ],
+   "dist": 6.3
+  },
+  {
+   "no": "10",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "15-P",
+    "LM-P",
+    "15-P",
+    "LM-P",
+    "15-P"
+   ],
+   "dist": 7.8
+  },
+  {
+   "no": "11",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "15-P",
+    "8-P"
+   ],
+   "dist": 6.9
+  },
+  {
+   "no": "12",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "15-P",
+    "18-P",
+    "8-P"
+   ],
+   "dist": 8.2
+  },
+  {
+   "no": "13",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "2-P"
+   ],
+   "dist": 2.0
+  },
+  {
+   "no": "14",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "2-P",
+    "17-P"
+   ],
+   "dist": 3.5
+  },
+  {
+   "no": "15",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "2-P",
+    "12-P",
+    "2-P"
+   ],
+   "dist": 5.6
+  },
+  {
+   "no": "16",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "2-P",
+    "6-P"
+   ],
+   "dist": 6.8
+  },
+  {
+   "no": "17",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "6-P"
+   ],
+   "dist": 4.8
+  },
+  {
+   "no": "18",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "16-P",
+    "LM-P"
+   ],
+   "dist": 5.7
+  },
+  {
+   "no": "19",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "16-P",
+    "18-P",
+    "12-S"
+   ],
+   "dist": 9.6
+  },
+  {
+   "no": "20",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "16-P",
+    "8-P",
+    "12-S"
+   ],
+   "dist": 10.8
+  },
+  {
+   "no": "21",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "12-P",
+    "2-P"
+   ],
+   "dist": 2.1
+  },
+  {
+   "no": "22",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "12-P",
+    "2-P",
+    "12-P"
+   ],
+   "dist": 2.7
+  },
+  {
+   "no": "23",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "12-P",
+    "2-P",
+    "12-P",
+    "2-P"
+   ],
+   "dist": 4.2
+  },
+  {
+   "no": "24",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "17-P"
+   ],
+   "dist": 1.6
+  },
+  {
+   "no": "25",
+   "section": "Fixed & temporary marks",
+   "marks": [
+    "17-P",
+    "2-P"
+   ],
+   "dist": 3.0
+  }
+ ],
+ "conditions": {
+  "raceStart": "12:05",
+  "raceHours": 3.92,
+  "tide": {
+   "id": "9414290",
+   "name": "San Francisco (Golden Gate)"
+  },
+  "areas": [
+   {
+    "name": "Harding Rock",
+    "current": "PCT0556",
+    "at": [
+     37.8317,
+     -122.4433
+    ]
+   },
+   {
+    "name": "Yellow Bluff",
+    "current": "PCT0546",
+    "at": [
+     37.8455,
+     -122.4572
+    ]
+   },
+   {
+    "name": "Pt Stuart",
+    "current": "PCT0606",
+    "at": [
+     37.8612,
+     -122.452
+    ]
+   },
+   {
+    "name": "Raccoon Strait",
+    "current": "SFB1212",
+    "at": [
+     37.8719,
+     -122.442
+    ]
+   },
+   {
+    "name": "Golden Gate",
+    "current": "SFB1203",
+    "at": [
+     37.8201,
+     -122.473
+    ]
+   },
+   {
+    "name": "Cityfront",
+    "current": "SFB1204",
+    "at": [
+     37.8143,
+     -122.432
+    ]
+   },
+   {
+    "name": "Blossom Rock",
+    "current": "SFB1205",
+    "at": [
+     37.8184,
+     -122.4035
+    ]
+   },
+   {
+    "name": "East of Angel Island",
+    "current": "PCT0586",
+    "at": [
+     37.861,
+     -122.4
+    ]
+   }
+  ]
+ }
+}

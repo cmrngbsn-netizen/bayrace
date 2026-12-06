@@ -4,7 +4,7 @@
 // or to an approximate position (inflatables, wind marks); courses list marks as "ID-P"/"ID-S".
 // Mark entries may override nick/colors/type/place/desc of the referenced mark.
 // An island mark ("island": true) is the whole island, rounded on the given side.
-const EVENT_URLS = ['data/events/cyc-fnr-2026.json', 'data/events/yra-dh-midwinter-2027.json'];
+const EVENT_URLS = ['data/events/cyc-fnr-2026.json', 'data/events/yra-dh-midwinter-2027.json', 'data/events/syc-chili-midwinter-2027.json'];
 const SIDE = {P: 'port', S: 'stbd'}, SIDE_WORD = {P: 'PORT', S: 'STBD'};
 
 const store = {  // per-device conveniences; the app must work when storage is unavailable
@@ -119,7 +119,7 @@ function draw(no) {
 
   const unplaced = Object.keys(byId).filter(id => (event.marks[id] || {}).approx && !placed(id));
   summary.innerHTML = `<div class="seq">Start → ${rounds.map((r, i) => `<span class="${SIDE[r.side]}" data-i="${i}">${r.id} ${r.side}</span>`).join(' → ')} → <span data-i="${rounds.length}">Finish</span></div>`
-    + `<div class="dist">${total.toFixed(1)} nm <span>(SI ~${current.dist} nm)</span>${unplaced.length ? ` · <span class="warn">approx: ${unplaced.join(', ')}</span>` : ''}`
+    + `<div class="dist">${total.toFixed(1)} nm${current.dist ? ` <span>(SI ~${current.dist} nm)</span>` : ''}${unplaced.length ? ` · <span class="warn">approx: ${unplaced.join(', ')}</span>` : ''}`
     + `${offLand ? '' : ' · <span class="warn">a leg may cross land</span>'}</div>`;
   drawn = {legs: [...legs.values()], marks, sf: start, seq, refit: 2};
   map.fitBounds(L.latLngBounds([...legs.values()].flatMap(l => l.path)), {paddingTopLeft: [30, 60], paddingBottomRight: [30, dock.offsetHeight + 30], maxZoom: 15});
