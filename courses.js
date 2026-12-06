@@ -232,7 +232,7 @@ function placeLabels() {
 // pixels of each other, each moves off to its right (the later of two same-way legs further),
 // easing back in near the marks so every line still ends at its dot. Arrows on the line show
 // which way each one is sailed. Screen space, so redone after every zoom.
-const GAP = 7, NEAR_PX = 8, EASE = 24, STEP = 5;
+const GAP = 11, NEAR_PX = 12, EASE = 24, STEP = 5;
 function layLanes(pt) {
   arrowLayer.clearLayers();
   const lanes = drawn.legs.flatMap(l => l.lanes);
@@ -248,26 +248,42 @@ function layLanes(pt) {
   });
   const dSeg = (p, a, b) => {
     const vx = b.x - a.x, vy = b.y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
-    return {d: Math.hypot(p.x - a.x - vx * t, p.y - a.y - vy * t), ux: vx, uy: vy};
+    const cx = a.x + vx * t, cy = a.y + vy * t;
+    return {d: Math.hypot(p.x - cx, p.y - cy), ux: vx, uy: vy, side: (p.x - cx) * -p.uy + (p.y - cy) * p.ux};  // side > 0: p is right of it
   };
+  // Lanes near each other spread out GAP apart, centered on the route, keeping the order they
+  // already have across it, so no two swap sides and cross. Which of two lanes is on the right is
+  // settled once for the pair (from where they run near each other), not point by point, so it
+  // can't flip where they converge on a mark. Lanes on the very same line keep right (two-way
+  // traffic), or go by sailing order if headed the same way.
   lanes.forEach(n => {
-    const raw = n.S.map(p => {
-      let hit = false, ahead = 0;
+    n.hits = n.S.map(p => {
+      const out = [];
       for (const o of lanes) {
         if (o === n) continue;
         for (let i = 0; i + 1 < o.P0.length; i++) {
           const h = dSeg(p, o.P0[i], o.P0[i + 1]);
-          if (h.d >= NEAR_PX) continue;
-          hit = true;
-          if (h.ux * p.ux + h.uy * p.uy > 0 && o.order < n.order) ahead++;  // same way, sailed earlier
-          break;
+          if (h.d < NEAR_PX) { out.push({o, side: h.side, same: h.ux * p.ux + h.uy * p.uy > 0}); break; }
         }
       }
-      return hit ? GAP * (1 + ahead) : 0;
+      return out;
     });
+    const sum = new Map();
+    n.hits.flat().forEach(h => { const t = sum.get(h.o) || {s: 0, k: 0, same: h.same}; t.s += Math.max(-NEAR_PX, Math.min(NEAR_PX, h.side)); t.k++; sum.set(h.o, t); });
+    n.right = new Map([...sum].map(([o, t]) => [o, Math.abs(t.s) > 0.5 * t.k ? t.s > 0 : !t.same || o.order < n.order]));
+  });
+  // Make each pair agree (same way: exactly one is right of the other; opposite ways: each is right
+  // of the other in its own direction, or neither), the earlier-sailed lane's view winning.
+  lanes.forEach(n => n.right.forEach((r, o) => {
+    if (!o.right.has(n) || o.order < n.order) return;
+    const same = n.hits.flat().find(h => h.o === o).same;
+    o.right.set(n, same ? !r : r);
+  }));
+  lanes.forEach(n => {
+    const raw = n.hits.map(hs => hs.length ? GAP * (hs.filter(h => n.right.get(h.o)).length - hs.length / 2) : 0);  // along this lane's own right
     const W = 4, len = n.S.length;
     const shift = raw => {  // widen then smooth the offsets so lanes part and rejoin gradually
-      const wide = raw.map((_, i) => Math.max(...raw.slice(Math.max(0, i - W), i + W + 1)));
+      const wide = raw.map((_, i) => raw.slice(Math.max(0, i - W), i + W + 1).reduce((m, v) => Math.abs(v) > Math.abs(m) ? v : m, 0));  // strongest nearby, either side
       return n.S.map((p, i) => {
         const win = wide.slice(Math.max(0, i - W), i + W + 1), off = win.reduce((a, b) => a + b, 0) / win.length * Math.min(1, i * STEP / EASE, (len - 1 - i) * STEP / EASE);
         return L.point(p.x - p.uy * off, p.y + p.ux * off);  // right of travel (screen y points down)
