@@ -268,19 +268,72 @@ function layLanes(pt) {
       }
       return out;
     });
+    // A pair whose routes really cross (clearly on each side at different points) has no single
+    // order: there each point keeps its own side (null here), so the lanes cross where the routes do.
     const sum = new Map();
-    n.hits.flat().forEach(h => { const t = sum.get(h.o) || {s: 0, k: 0, same: h.same}; t.s += Math.max(-NEAR_PX, Math.min(NEAR_PX, h.side)); t.k++; sum.set(h.o, t); });
-    n.right = new Map([...sum].map(([o, t]) => [o, Math.abs(t.s) > 0.5 * t.k ? t.s > 0 : !t.same || o.order < n.order]));
+    n.hits.flat().forEach(h => { const t = sum.get(h.o) || {s: 0, k: 0, pos: 0, neg: 0, same: h.same}; t.s += Math.max(-NEAR_PX, Math.min(NEAR_PX, h.side)); t.k++; t.pos += h.side > 1; t.neg += h.side < -1; sum.set(h.o, t); });
+    n.right = new Map([...sum].map(([o, t]) => [o, t.pos > 2 && t.neg > 2 ? null : Math.abs(t.s) > 0.5 * t.k ? t.s > 0 : !t.same || o.order < n.order]));
+    n.same = new Map([...sum].map(([o, t]) => [o, t.same]));
+    n.strength = new Map([...sum].map(([o, t]) => [o, Math.abs(t.s)]));
   });
   // Make each pair agree (same way: exactly one is right of the other; opposite ways: each is right
   // of the other in its own direction, or neither), the earlier-sailed lane's view winning.
   lanes.forEach(n => n.right.forEach((r, o) => {
-    if (!o.right.has(n) || o.order < n.order) return;
-    const same = n.hits.flat().find(h => h.o === o).same;
-    o.right.set(n, same ? !r : r);
+    if (r === null || !o.right.has(n) || o.right.get(n) === null || o.order < n.order) return;
+    o.right.set(n, n.same.get(o) ? !r : r);
   }));
+  // Calls made pair by pair, on different stretches of water, can go round in a circle (A right of
+  // B, B of C, C of A) and give two lanes the same place. So make one order: face every lane the
+  // same way (dir), add the calls strongest first, skip any that would close a circle, and place
+  // lanes by the result (pos).
+  const dir = new Map();  // facing: spread from the strongest contacts first, so a brush at a mark can't overrule a long shared run
+  for (;;) {
+    let best = null;
+    lanes.forEach(n => dir.has(n) && n.same.forEach((s, o) => { if (!dir.has(o) && (!best || n.strength.get(o) > best[2])) best = [n, o, n.strength.get(o)]; }));
+    if (best) { const [n, o] = best; dir.set(o, n.same.get(o) ? dir.get(n) : -dir.get(n)); continue; }
+    const next = lanes.find(n => !dir.has(n));
+    if (!next) break;
+    dir.set(next, 1);
+  }
+  const above = new Map(lanes.map(n => [n, new Set()]));  // lane → lanes just right of it (facing dir)
+  const reaches = (a, b) => { const seen = new Set([a]); for (const st = [a]; st.length;) { const x = st.pop(); if (x === b) return true; above.get(x).forEach(y => seen.has(y) || (seen.add(y), st.push(y))); } return false; };
+  const calls = [];
+  lanes.forEach(n => n.right.forEach((r, o) => {
+    if (r === null || (o.order < n.order && o.right.get(n) != null)) return;  // one call per pair
+    calls.push((dir.get(n) > 0) === r ? [o, n, n.strength.get(o)] : [n, o, n.strength.get(o)]);  // [left, right, strength]
+  }));
+  calls.sort((a, b) => b[2] - a[2]).forEach(([lo, hi]) => { if (!reaches(hi, lo)) above.get(lo).add(hi); });
+  const pos = new Map(), indeg = new Map(lanes.map(n => [n, 0]));
+  above.forEach(s => s.forEach(y => indeg.set(y, indeg.get(y) + 1)));
+  for (let ready = lanes.filter(n => !indeg.get(n)); ready.length;) {
+    ready.sort((a, b) => a.order - b.order);
+    const x = ready.shift();
+    pos.set(x, pos.size);
+    above.get(x).forEach(y => { indeg.set(y, indeg.get(y) - 1); if (!indeg.get(y)) ready.push(y); });
+  }
+  const rightOf = (n, h) => {  // is lane n right of h.o, facing n's own way?
+    const r = n.right.get(h.o);
+    if (r === null) return Math.abs(h.side) > 0.5 ? h.side > 0 : !h.same || h.o.order < n.order;  // routes that cross: point by point
+    return (pos.get(n) > pos.get(h.o)) === (dir.get(n) > 0);
+  };
   lanes.forEach(n => {
-    const raw = n.hits.map(hs => hs.length ? GAP * (hs.filter(h => n.right.get(h.o)).length - hs.length / 2) : 0);  // along this lane's own right
+    // Offsets along this lane's own right. The bundle is fitted into the water actually there: it
+    // slides away from a near shore, and where the gap is narrower than the bundle (a passage between
+    // a point and an islet, say), the lanes close up to fit rather than piling onto the route line.
+    const raw = n.hits.map((hs, i) => {
+      if (!hs.length) return 0;
+      const k = hs.filter(h => rightOf(n, h)).length;
+      const p = n.S[i], ll = map.containerPointToLatLng(p), want = GAP * (hs.length / 2 + 1), M = 3;
+      const free = dir => {  // px of water on one side, up to what the bundle could use
+        for (let s = GAP / 2; s <= want; s += GAP / 2)
+          if (land.crossesLand(ll, map.containerPointToLatLng(L.point(p.x - p.uy * s * dir, p.y + p.ux * s * dir)))) return s - GAP / 2;
+        return Infinity;
+      };
+      const fr = free(1) - M, fl = free(-1) - M, f = Math.min(1, Math.max(0, fr + fl) / (GAP * hs.length));
+      let off = f * GAP * (k - hs.length / 2);
+      const top = f * GAP * hs.length / 2, shift = top > fr ? fr - top : top > fl ? top - fl : 0;  // slide the bundle off the near shore
+      return off + shift;
+    });
     const W = 4, len = n.S.length;
     const shift = raw => {  // widen then smooth the offsets so lanes part and rejoin gradually
       const wide = raw.map((_, i) => raw.slice(Math.max(0, i - W), i + W + 1).reduce((m, v) => Math.abs(v) > Math.abs(m) ? v : m, 0));  // strongest nearby, either side
@@ -290,15 +343,21 @@ function layLanes(pt) {
       });
     };
     // The routed leg is clear of land; a lane moved off it near a shore may not be. Where a lane
-    // would cross the coast, keep it on the route line there, and give up on the lane if needed.
+    // would cross the coast, bring it back onto the route line there (over a wider stretch each
+    // try), and only there: the rest of the lane keeps its place.
     let lls;
     for (let tries = 0; ; tries++) {
       n.P = shift(raw);
       lls = n.P.map(q => map.containerPointToLatLng(q));
       const bad = lls.slice(1).map((b, i) => land.crossesLand(lls[i], b) ? i : -1).filter(i => i >= 0);
       if (!bad.length) break;
-      if (tries === 3) { n.P = n.S.map(p => L.point(p.x, p.y)); lls = n.P.map(q => map.containerPointToLatLng(q)); break; }
-      bad.forEach(i => { for (let j = Math.max(0, i - 2 * W - 2); j <= Math.min(len - 1, i + 2 * W + 3); j++) raw[j] = 0; });
+      if (tries === 5) {  // last resort: the route line itself at just those points
+        bad.forEach(i => [i, i + 1].forEach(j => { n.P[j] = L.point(n.S[j].x, n.S[j].y); }));
+        lls = n.P.map(q => map.containerPointToLatLng(q));
+        break;
+      }
+      const reach = (2 * W + 2) * (1 + tries);
+      bad.forEach(i => { for (let j = Math.max(0, i - reach); j <= Math.min(len - 1, i + reach + 1); j++) raw[j] = 0; });
     }
     n.line.setLatLngs(lls);
     // arrows: one mid-lane, more on long lanes
