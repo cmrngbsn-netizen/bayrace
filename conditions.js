@@ -254,5 +254,6 @@ const conditions = (() => {
     store.set(win(), t ? {start: t, end: hm(Math.min(hourOf('x ' + t) + len, 23 + 59 / 60))} : null);
     panel.hidden || load();
   };
-  return {open, span: () => cfg && span(), setStart, custom: () => !!store.get(win())};
+  return {open, span: () => cfg && span(), setStart, custom: () => !!store.get(win()),
+    cached, currentAt, compass, ymd, prune};  // explore.js reuses the fetching and caching
 })();

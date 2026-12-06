@@ -27,7 +27,7 @@
 <div id="dock">
  <div id="layers" hidden role="group" aria-label="Map layers"></div>
  <div id="timer" hidden role="group" aria-label="Start countdown"></div>
- <div id="coursebar" hidden><div class="cbrow"><select id="event" aria-label="Event"></select><select id="course" aria-label="Course"></select><button id="play" class="btn icon" type="button" hidden aria-label="Sail the course">▶</button></div><div id="summary"></div></div>
+ <div id="coursebar" hidden><div class="cbrow"><select id="event" aria-label="Event"></select><select id="course" aria-label="Course"></select><button id="play" class="btn icon" type="button" hidden aria-label="Sail the course">▶</button><div id="xmode" class="seg" role="group" aria-label="Show"><button type="button" class="btn" data-m="wind">Wind</button><button type="button" class="btn alt" data-m="current">Current</button></div></div><div id="xbar" hidden><div class="xrow"><input id="xhour" type="range" step="1" aria-label="Hour"><output id="xtime"></output></div><div id="xlegend"></div></div><div id="summary"></div></div>
  <div class="tools">
   <button id="condbtn" class="btn" type="button" hidden>Tides &amp; Wind</button>
   <button id="layerbtn" class="btn" type="button" aria-expanded="false">Layers</button>
@@ -41,5 +41,6 @@
 <script src="courses.js"></script>
 <script src="conditions.js"></script>
 <script src="timer.js"></script>
+<script src="explore.js"></script>
 </body>
 </html>

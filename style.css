@@ -128,3 +128,28 @@ html,body{margin:0;height:100%;background:#0b2a3d;-webkit-user-select:none;user-
 #timer input{height:34px;font:16px system-ui;padding:0 6px;border:1.5px solid #c9c8c2;border-radius:8px;background:#fff;color:#111}
 #timer .tbig{font:700 34px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#0b2a3d;line-height:1.1}
 #timer .tbig small{display:block;font:13px -apple-system,system-ui,sans-serif;color:#52514e;margin-top:2px}
+
+/* Conditions map (explore.js) */
+.explore #course,.explore #play,.explore #summary,.explore #condbtn,.explore #timerbtn{display:none}
+#xmode{display:none;flex:none}
+.explore #xmode{display:flex}
+.seg .btn{height:38px;padding:0 12px;font-size:14px}
+.seg .btn:first-child{border-radius:10px 0 0 10px}
+.seg .btn:last-child{border-radius:0 10px 10px 0;margin-left:-1.5px}
+#xbar[hidden]{display:none}
+.xrow{display:flex;align-items:center;gap:10px}
+#xhour{flex:1;min-width:0;accent-color:#0b2a3d;height:28px;margin:0}
+#xtime{flex:none;min-width:84px;text-align:right;font-weight:600;font-size:15px;font-variant-numeric:tabular-nums}
+#xlegend{margin-top:4px}
+.xscale{height:8px;border-radius:4px;opacity:.85}
+.xticks{position:relative;height:14px;font-size:11px;color:#52514e}
+.xticks span{position:absolute;top:1px;transform:translateX(-50%)}
+.xticks span:first-child{transform:none}
+.xticks .u{right:0;left:auto;transform:none}
+.xnote{font-size:11px;color:#52514e;margin-top:2px}
+.xwash{pointer-events:none}
+.xw svg,.xc svg{position:absolute;left:-11px;top:-11px;width:22px;height:22px;overflow:visible}
+.xw svg{stroke:#0b2a3d;stroke-width:1.4;stroke-linejoin:round}
+.xc svg{fill:#0f7c86;stroke:#fff;stroke-width:1.6;stroke-linejoin:round;left:-13px;top:-13px;width:26px;height:26px}
+.xw b,.xc b{position:absolute;top:11px;left:0;transform:translateX(-50%);font:700 11px -apple-system,system-ui,sans-serif;color:#0b2a3d;white-space:nowrap;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff}
+.xc b{top:14px;color:#0f5f67}

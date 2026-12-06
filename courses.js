@@ -42,14 +42,14 @@ function info(id) {
 }
 const placed = id => !!store.get(`pos:${event.id}:${id}`);
 
-function draw(no) {
+function draw(no, remember = true) {
   stopPlay();
   courseLayer.clearLayers();
   leaderLayer.clearLayers();
   arrowLayer.clearLayers();
   drawn = null;
   current = event.courses.find(c => c.no === no);
-  store.set(`course:${event.id}`, current ? current.no : null);
+  if (remember) store.set(`course:${event.id}`, current ? current.no : null);
   // Hide the mark layers while a course is up; restore only the ones that were showing.
   if (current && !hiddenGroups) { hiddenGroups = [groups.yra, groups.other].filter(g => map.hasLayer(g)); hiddenGroups.forEach(g => map.removeLayer(g)); }
   if (!current && hiddenGroups) { hiddenGroups.forEach(g => map.addLayer(g)); hiddenGroups = null; }
@@ -380,9 +380,11 @@ function useEvent(ev) {
 
 Promise.all([marksReady, Promise.all(EVENT_URLS.map(u => fetch(u).then(r => r.json()))), land.ready]).then(([byId, evs]) => {
   marksById = byId; events = evs;
-  eventSel.innerHTML = evs.map(e => `<option value="${e.id}">${e.short}</option>`).join('');
-  eventSel.onchange = () => useEvent(evs.find(e => e.id === eventSel.value));
+  eventSel.innerHTML = '<option value="explore">Conditions</option><optgroup label="Racing">'
+    + evs.map(e => `<option value="${e.id}">${e.short}</option>`).join('') + '</optgroup>';
+  // Conditions (explore.js) is where the app opens; picking an event switches to its courses.
+  eventSel.onchange = () => { if (eventSel.value === 'explore') return explore.show(); explore.hide(); useEvent(evs.find(e => e.id === eventSel.value)); };
   select.onchange = () => draw(select.value);
   bar.hidden = false;  // before drawing: the fit leaves room for the bar
-  useEvent(evs.find(e => e.id === store.get('event')) || evs[0]);
+  explore.show();
 }).catch(() => showStatus('Could not load courses', 5000));
