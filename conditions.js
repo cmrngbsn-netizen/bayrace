@@ -53,7 +53,7 @@ const conditions = (() => {
   // No course: every area, so the panel is still useful before one is picked.
   function route() {
     if (!current) return cfg.areas.map(a => ({a, marks: []}));
-    const stops = [{id: 'Start', pos: L.latLng(event.start.lat, event.start.lon)},
+    const stops = [{id: 'Start', pos: sfPos()},
       ...current.marks.map(t => t.split('-')[0]).map(id => ({id, pos: markPos(id)})).filter(s => s.pos)];
     const out = new Map();
     for (const s of stops) {

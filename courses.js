@@ -41,8 +41,20 @@ function info(id) {
   return out;
 }
 const placed = id => !!store.get(`pos:${event.id}:${id}`);
+// The start line set on the water today (race.js: pinged or dragged ends), kept for the rest of the
+// day: {date, boat: [lat, lon], pin: [lat, lon]}. For a race-deck start the boat end is the deck.
+// The course's start/finish sits at the middle of it once both ends are set.
+const lineKey = () => `line:${event.id}`;
+function todaysLine() {
+  const l = store.get(lineKey()), deck = event.start.deck;
+  const t = l && l.date === new Date().toDateString() ? l : {};
+  return {boat: t.boat || deck || null, pin: t.pin || null, deck: !!deck};
+}
+const setLine = (k, ll) => { const l = todaysLine(); store.set(lineKey(), {date: new Date().toDateString(), boat: l.boat, pin: l.pin, [k]: ll}); };
+const sfPos = () => { const l = todaysLine(); return l.boat && l.pin ? L.latLngBounds([l.boat, l.pin]).getCenter() : L.latLng(event.start.lat, event.start.lon); };
+const finishPos = () => { const l = todaysLine(); return l.boat && l.pin ? sfPos() : L.latLng(event.finish.lat, event.finish.lon); };
 
-function draw(no, remember = true) {
+function draw(no, remember = true, fit = true) {
   stopPlay();
   courseLayer.clearLayers();
   leaderLayer.clearLayers();
@@ -59,7 +71,7 @@ function draw(no, remember = true) {
   const rounds = current.marks.map((t, i) => { const [id, side] = t.split('-'); return {id, side, n: i + 1, pos: markPos(id)}; });
   const missing = [...new Set(rounds.filter(r => !r.pos).map(r => r.id))];
   if (missing.length) showStatus(`No position for mark ${missing.join(', ')}`, 5000);
-  const start = L.latLng(event.start.lat, event.start.lon), finish = L.latLng(event.finish.lat, event.finish.lon);
+  const start = sfPos(), finish = finishPos(), line = todaysLine();
   const stops = [{id: 'SF', pos: start}, ...rounds.filter(r => r.pos), {id: 'SF', pos: finish}];
   // An island stop ends the leg in at the island and starts the leg out with the way around it.
   const isle = stops.map((s, i) => (event.marks[s.id] || {}).island && land.roundIsland(s.pos, stops[i - 1].pos, stops[i + 1].pos, s.side));
@@ -115,14 +127,16 @@ function draw(no, remember = true) {
     return {pos: r.pos, tag};
   });
   const sf = L.marker(start, {keyboard: false, zIndexOffset: 800, icon: L.divIcon({className: 'sf', iconSize: [0, 0], html: '<span>S/F</span>'})})
-    .bindPopup(`<div class="card"><div class="ct">Start / Finish</div><div class="cd">${event.start.desc}</div><div class="cd">${event.finish.desc}</div></div>`).addTo(courseLayer);
+    .bindPopup(`<div class="card"><div class="ct">Start / Finish</div><div class="cd">${event.start.desc}</div><div class="cd">${event.finish.desc}</div>`
+      + (line.boat && line.pin ? '<div class="cr warn"><span>Position</span>Your line from today, set in Race mode</div>' : '') + '</div>').addTo(courseLayer);
+  if (line.boat && line.pin) L.polyline([line.boat, line.pin], {color: '#c62828', weight: 3, interactive: false}).addTo(courseLayer);
 
   const unplaced = Object.keys(byId).filter(id => (event.marks[id] || {}).approx && !placed(id));
   summary.innerHTML = `<div class="seq">Start → ${rounds.map((r, i) => `<span class="${SIDE[r.side]}" data-i="${i}">${r.id} ${r.side}</span>`).join(' → ')} → <span data-i="${rounds.length}">Finish</span></div>`
     + `<div class="dist">${total.toFixed(1)} nm${current.dist ? ` <span>(SI ~${current.dist} nm)</span>` : ''}${unplaced.length ? ` · <span class="warn">approx: ${unplaced.join(', ')}</span>` : ''}`
     + `${offLand ? '' : ' · <span class="warn">a leg may cross land</span>'}</div>`;
-  drawn = {legs: [...legs.values()], marks, sf: start, seq, refit: 2};
-  map.fitBounds(L.latLngBounds([...legs.values()].flatMap(l => l.path)), {paddingTopLeft: [30, 60], paddingBottomRight: [30, dock.offsetHeight + 30], maxZoom: 15});
+  drawn = {legs: [...legs.values()], marks, sf: start, seq, refit: fit ? 2 : 0};
+  if (fit) map.fitBounds(L.latLngBounds([...legs.values()].flatMap(l => l.path)), {paddingTopLeft: [30, 60], paddingBottomRight: [30, dock.offsetHeight + 30], maxZoom: 15});
   placeLabels();
 }
 

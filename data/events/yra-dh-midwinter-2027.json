@@ -7,7 +7,8 @@
   "lat": 37.809,
   "lon": -122.4461,
   "name": "Start",
-  "desc": "Yellow panel on the St Francis YC race deck to buoy “A” north of the club"
+  "desc": "Yellow panel on the St Francis YC race deck to buoy “A” north of the club",
+  "deck": [37.8077, -122.4466]
  },
  "finish": {
   "lat": 37.809,

@@ -7,7 +7,8 @@
   "lat": 37.8711,
   "lon": -122.4567,
   "name": "Start",
-  "desc": "Orange banner on CYC Race Deck to a temporary buoy"
+  "desc": "Orange banner on CYC Race Deck to a temporary buoy",
+  "deck": [37.8712, -122.4565]
  },
  "finish": {
   "lat": 37.8711,

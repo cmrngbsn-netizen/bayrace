@@ -26,12 +26,13 @@ const race = (() => {
   const plain = h => h.replace(/<i>/g, ' ').replace(/<[^>]+>/g, '');
 
   // The marks to sail to, in order, then the finish.
-  // The finish is the middle of the pinged line when there is one (same line as the start in these SIs).
+  // The finish is the middle of today's line once it's set (courses.js; same line as the start in these SIs).
   const targets = () => [...current.marks.map(t => { const [id, side] = t.split('-'); return {id, side, pos: markPos(id), island: !!(event.marks[id] || {}).island}; }).filter(t => t.pos),
-    {id: 'Finish', pos: on && on.line && on.line.boat && on.line.pin ? L.latLngBounds([on.line.boat, on.line.pin]).getCenter() : L.latLng(event.finish.lat, event.finish.lon)}];
+    {id: 'Finish', pos: finishPos()}];
+  const endName = () => todaysLine().deck ? 'Deck' : 'Boat';
   // Did the boat cross the pinged line between two positions?
   const crossed = (a, b) => {
-    const ln = on.line;
+    const ln = todaysLine();
     if (!ln || !ln.boat || !ln.pin) return false;
     const k = Math.cos(a.lat * Math.PI / 180), P = q => ({x: (q.lng !== undefined ? q.lng : q[1]) * k, y: q.lat !== undefined ? q.lat : q[0]});
     const A = P(a), B = P(b), C = P(ln.boat), D = P(ln.pin), x = (o, p, q) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
@@ -86,8 +87,8 @@ const race = (() => {
   // ---- the start line ----
   // Flat x/y in meters from the boat end; the course side is the side the first mark is on.
   function lineInfo() {
-    const ln = on.line;
-    if (!ln || !ln.boat || !ln.pin) return null;
+    const ln = todaysLine();
+    if (!ln.boat || !ln.pin) return null;
     const B = L.latLng(ln.boat), P = L.latLng(ln.pin), k = Math.cos(B.lat * Math.PI / 180);
     const xy = p => ({x: (p.lng - B.lng) * 111320 * k, y: (p.lat - B.lat) * 110540});
     const p = xy(P), L0 = Math.hypot(p.x, p.y);
@@ -108,13 +109,13 @@ const race = (() => {
     if (on.wind != null && on.windKt >= 3) {  // lighter than that, the forecast direction means little
       const r = on.wind * Math.PI / 180, w = {x: Math.sin(r), y: Math.cos(r)}, upStart = w.x * n.x + w.y * n.y > 0;
       const up = (p.x * w.x + p.y * w.y) * (upStart ? 1 : -1);
-      out.fav = Math.abs(up) < 3 ? 'Square line' : `${up > 0 ? 'Pin' : 'Boat'} end favored by ${Math.round(Math.abs(up))} m`;
+      out.fav = Math.abs(up) < 3 ? 'Square line' : `${up > 0 ? 'Pin' : endName()} end favored by ${Math.round(Math.abs(up))} m`;
     }
     return out;
   }
   async function loadWind() {
-    const s = startTime(), ln = on.line;
-    if (!s || !ln || !ln.boat) return;
+    const s = startTime(), ln = todaysLine();
+    if (!s || !ln.boat) return;
     const d = new Date(s), at = L.latLng(ln.boat), day = conditions.ymd(d);
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${at.lat.toFixed(3)}&longitude=${at.lng.toFixed(3)}&hourly=wind_direction_10m,wind_speed_10m&wind_speed_unit=kn&timezone=America%2FLos_Angeles&forecast_days=2&models=gfs_seamless`;
     const date = `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}`;
@@ -138,7 +139,7 @@ const race = (() => {
     const brg = here && bearing(here, tg.pos), dist = here && meters(here, tg.pos);
     const diff = brg != null && on.cog != null ? ((brg - on.cog + 540) % 360) - 180 : null;
     const vmg = diff != null ? on.sog * Math.cos(diff * Math.PI / 180) : null;
-    const li = lineInfo(), q = s => panel.querySelector(s);
+    const li = lineInfo(), line = todaysLine(), q = s => panel.querySelector(s);
     const side = tg.side ? `<span class="side ${tg.side === 'P' ? 'port' : 'stbd'}">${tg.side === 'P' ? 'PORT' : 'STBD'}</span>` : '';
     const nick = tg.id === 'Finish' ? '' : info(tg.id).nick || info(tg.id).place || '';
     const steerWords = diff == null ? '' : Math.abs(diff) <= 5 ? 'on course' : diff > 0 ? `steer ${Math.round(diff)}° R` : `steer ${Math.round(-diff)}° L`;
@@ -156,8 +157,8 @@ const race = (() => {
       const facts = li ? `${li.fav ? `${li.fav} · ` : ''}Line ${deg(mag(li.brg))}M, ${Math.round(li.length)} m${on.wind != null ? ` · wind ${deg(mag(on.wind))}M ${Math.round(on.windKt)} kt (forecast)` : ''}` : '';
       st.className = 'rsteer' + (!li || li.dist == null ? ' idle' : li.over || (burn != null && burn < 0) ? ' far' : burn != null ? ' ok' : ' idle');
       st.innerHTML = !here ? waiting()
-        : !on.line || !on.line.boat ? 'Sail past the committee boat and tap <b>Ping boat</b>'
-        : !on.line.pin ? 'Now sail past the pin and tap <b>Ping pin</b>'
+        : !line.boat ? 'Sail past the committee boat and tap <b>Ping boat</b>, or drag its end on the map'
+        : !line.pin ? `${line.deck ? 'The race deck end is set. Sail' : 'Now sail'} past the pin and tap <b>Ping pin</b>, or drag it on the map`
         : !li ? 'The two ends are too close: ping them again'
         : (li.over ? 'Over the line: get back behind it' : burn == null ? `Time to burn shows once you're moving (over ${MIN_KT} kt)`
           : burn >= 0 ? `Time to burn <b>${clock(burn)}</b>` : `Late by <b>${clock(-burn)}</b>: go now`) + `<small>${facts}</small>`;
@@ -174,8 +175,9 @@ const race = (() => {
     q('.rline').hidden = !before;
     q('.rtimer').hidden = !before;
     q('.rt-off').hidden = !!pre; q('.rt-on').hidden = !pre;
-    q('[data-a=boat]').classList.toggle('alt', !(on.line && on.line.boat));
-    q('[data-a=pin]').classList.toggle('alt', !(on.line && on.line.pin));
+    q('[data-a=boat]').classList.toggle('alt', !line.boat);
+    q('[data-a=boat]').hidden = line.deck;  // a race deck can't be sailed past: its end comes from the SI
+    q('[data-a=pin]').classList.toggle('alt', !line.pin);
     q('.rstats').innerHTML = [
       `COG <b>${on.cog == null ? '---°' : deg(mag(on.cog))}</b>`, `SOG <b>${on.sog == null ? '--' : on.sog.toFixed(1)}</b> kt`,
       ...(pre ? [] : [`VMG <b>${vmg == null ? '--' : vmg.toFixed(1)}</b> kt`, `ETA <b>${vmg > 0.3 ? clock(dist / 1852 / vmg * 3600) : '--'}</b>`])].map(s => `<span>${s}</span>`).join('');
@@ -193,8 +195,13 @@ const race = (() => {
     // map: trail, the line, boat, line to the mark, the arrival ring
     layer.clearLayers();
     L.polyline(on.track.map(p => [p[1], p[2]]), {color: '#eb6834', weight: 3, opacity: 0.8, interactive: false}).addTo(layer);
-    if (on.line) ['boat', 'pin'].forEach(k => on.line[k] && L.marker(on.line[k], {interactive: false, keyboard: false, icon: L.divIcon({className: 'rend', iconSize: [0, 0], html: `<span>${k === 'boat' ? 'Boat' : 'Pin'}</span>`})}).addTo(layer));
-    if (li) L.polyline([li.B, li.P], {color: '#c62828', weight: 3, interactive: false}).addTo(layer);
+    ['boat', 'pin'].forEach(k => {  // the line's ends: drag one to where it really is
+      const m = ends[k];
+      if (!line[k]) { m.remove(); return; }
+      if (!m.dragging || !m.dragging.moved()) m.setLatLng(line[k]);
+      m.setIcon(L.divIcon({className: 'rend', iconSize: [0, 0], html: `<span>${k === 'boat' ? endName() : 'Pin'}</span>`}));
+      m.addTo(map);
+    });
     if (!tg.island && !pre) L.circle(tg.pos, {radius: ARRIVE, color: '#eb6834', weight: 2, fill: false, dashArray: '4 4', interactive: false}).addTo(layer);
     if (here) {
       if (!pre) L.polyline([here, tg.pos], {color: '#eb6834', weight: 2.5, dashArray: '8 6', interactive: false}).addTo(layer);
@@ -212,7 +219,20 @@ const race = (() => {
 
   // ---- keeping state ----
   const save = () => store.set('race', {event: on.event, course: on.course, idx: on.idx, t0: on.t0, track: on.track, done: on.done || null,
-    line: on.line || null, startAt: on.startAt || null});
+    startAt: on.startAt || null});
+  // Line ends on the map, draggable (an end you can't sail close to: a race deck, a pin you passed wide).
+  const ends = Object.fromEntries(['boat', 'pin'].map(k => {
+    const m = L.marker([0, 0], {draggable: true, keyboard: false, zIndexOffset: 1500, icon: L.divIcon({className: 'rend', iconSize: [0, 0]})});
+    m.on('dragend', () => { const p = m.getLatLng(); lineMoved(k, [+p.lat.toFixed(6), +p.lng.toFixed(6)], `${k === 'boat' ? endName() + ' end' : 'Pin'} moved`); });
+    return [k, m];
+  }));
+  function lineMoved(k, ll, msg) {  // a new end: the course's start/finish follows the line
+    setLine(k, ll);
+    showStatus(msg, 2500);
+    draw(current.no, false, false);
+    loadWind();
+    show();
+  }
   async function wake() {
     try { on.lock = await navigator.wakeLock.request('screen'); on.lock.addEventListener('release', () => { if (on) { on.lock = null; show(); } }); }
     catch { if (on) { on.lock = null; showStatus('The screen may lock and stop GPS: set Auto-Lock to Never in Settings › Display', 7000); } }
@@ -225,7 +245,7 @@ const race = (() => {
     if (on || !current) return;
     stopPlay();
     on = {event: event.id, course: current.no, idx: saved ? saved.idx : 0, t0: saved ? saved.t0 : Math.round(Date.now() / 1000),
-      track: saved ? saved.track : [], done: saved && saved.done, line: saved && saved.line, startAt: saved && saved.startAt,
+      track: saved ? saved.track : [], done: saved && saved.done, startAt: saved && saved.startAt,
       fixes: [], follow: true, lock: null};
     document.body.classList.add('racing');
     document.getElementById('cond').hidden = true; showLayers(false);
@@ -270,7 +290,7 @@ const race = (() => {
     if (done.track.length > 1) store.set('lastTrack', done);
     panel.hidden = true;
     document.body.classList.remove('racing', 'racemin');
-    layer.clearLayers();
+    layer.clearLayers(); ends.boat.remove(); ends.pin.remove();
     if (done.track.length > 1) L.polyline(done.track.map(p => [p[1], p[2]]), {color: '#eb6834', weight: 3, opacity: 0.6, interactive: false}).addTo(layer);
     sync();
     placeLabels();
@@ -300,9 +320,7 @@ const race = (() => {
     if (act === 'min' || act === 'max') { on.min = act === 'min'; if (!on.min) { showLayers(false); document.getElementById('cond').hidden = true; } }
     if (act === 'boat' || act === 'pin') {
       if (!on.here) return showStatus('No GPS position yet', 3000);
-      on.line = {...on.line, [act]: [+on.here.lat.toFixed(6), +on.here.lng.toFixed(6)]};
-      showStatus(`${act === 'boat' ? 'Boat end' : 'Pin'} set here`, 2500);
-      if (act === 'boat') loadWind();
+      lineMoved(act, [+on.here.lat.toFixed(6), +on.here.lng.toFixed(6)], `${act === 'boat' ? 'Boat end' : 'Pin'} set here`);
     }
     if (act === 'w5' || act === 'w3') { on.startAt = Date.now() + (act === 'w5' ? 5 : 3) * 60000; loadWind(); }  // race watch: tap at the gun
     if (act === 'cancel') on.startAt = null;
