@@ -24,7 +24,9 @@ const BASEMAPS = {
 let base = (() => { try { return JSON.parse(localStorage.getItem('bayrace:base')); } catch { return null; } })();
 if (!BASEMAPS[base]) base = 'Chart';
 // zoomSnap 0.25 lets a course fill the screen instead of snapping to the next whole zoom level out.
-const map = L.map('map', {center: [37.83, -122.43], zoom: 12, zoomSnap: 0.25, zoomControl: false, layers: [BASEMAPS[base]]});
+// minZoom: NOAA draws from its detailed harbor charts from 12.5 in; further out it switches to
+// overview charts that look different (no soundings), so the map stops there. Every course fits.
+const map = L.map('map', {center: [37.83, -122.43], zoom: 12.5, minZoom: 12.5, zoomSnap: 0.25, zoomControl: false, layers: [BASEMAPS[base]]});
 if (!L.Browser.mobile) L.control.zoom({position: 'topleft'}).addTo(map);  // phones pinch; keep the map clear
 map.attributionControl.setPrefix(false);  // keep the credit line to one row on a phone
 

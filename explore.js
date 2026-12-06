@@ -172,7 +172,7 @@ const explore = (() => {
     document.body.classList.add('explore');
     eventSel.value = 'explore';
     if (event) draw('', false);  // courses.js: clear the course, keep it remembered
-    document.getElementById('cond').hidden = true; document.getElementById('timer').hidden = true;
+    document.getElementById('cond').hidden = true;
     hidMarks = [groups.yra, groups.other].filter(g => map.hasLayer(g)); hidMarks.forEach(g => map.removeLayer(g));  // Layers can bring them back
     xbar.hidden = false;
     const now = new Date();
