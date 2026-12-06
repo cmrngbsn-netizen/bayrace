@@ -18,9 +18,11 @@ const conditions = (() => {
   const hourOf = s => { const [, t] = s.split(' '); const [H, M] = t.split(':'); return +H + M / 60; };  // "2026-11-17 18:15"
   const compass = deg => COMPASS[Math.round(deg / 22.5) % 16];
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
-  // Race window: the event's start time and length, unless changed on this device (per event).
-  const win = () => `raceWindow:${event.id}`;
-  const span = () => store.get(win()) || {start: cfg.raceStart, end: hm(hourOf('x ' + cfg.raceStart) + cfg.raceHours)};
+  // Time window shown: from now for the next NOW_H hours, until you set your race time (kept on
+  // this device for the rest of the day, per event).
+  const NOW_H = 3, win = () => `raceWindow:${event.id}`;
+  const custom = () => { const w = store.get(win()); return w && w.date === new Date().toDateString() ? w : null; };
+  const span = () => custom() || (() => { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; return {start: hm(h), end: hm(Math.min(h + NOW_H, 23 + 59 / 60))}; })();
   const startH = () => hourOf('x ' + span().start), endH = () => { const e = hourOf('x ' + span().end); return e > startH() ? e : 24; };
 
   // fetch JSON; remember it on the device; fall back to the remembered copy when offline. A copy
@@ -115,9 +117,10 @@ const conditions = (() => {
     const stop = stops.find(s => s.a === picked);
     const {start, end} = span();
     when.innerHTML = `<div class="trow"><span>${date.toLocaleDateString(undefined, {weekday: 'long', month: 'short', day: 'numeric'})}</span>`
-      + `<span class="tlab">Race time</span><button type="button" class="btn${editing ? '' : ' alt'} trange" aria-expanded="${editing}">${start}–${end} <span aria-hidden="true">✎</span></button></div>`
+      + (custom() ? `<span class="tlab">Race time</span><button type="button" class="btn${editing ? '' : ' alt'} trange" aria-expanded="${editing}">${start}–${end} <span aria-hidden="true">✎</span></button></div>`
+        : `<span class="tlab">Next ${NOW_H} h</span><button type="button" class="btn${editing ? '' : ' alt'} trange" aria-expanded="${editing}">Set race time <span aria-hidden="true">✎</span></button></div>`)
       + `<div class="tedit"${editing ? '' : ' hidden'}><label>Start <input type="time" step="300" data-k="start" value="${start}"></label>`
-      + `<label>End <input type="time" step="300" data-k="end" value="${end}"></label>${store.get(win()) ? '<button type="button" class="btn alt treset">Reset</button>' : ''}</div>`;
+      + `<label>End <input type="time" step="300" data-k="end" value="${end}"></label>${custom() ? '<button type="button" class="btn alt treset">Back to now</button>' : ''}</div>`;
     places.innerHTML = stops.map(s => `<button type="button" class="btn${s.a === picked ? '' : ' alt'}" aria-pressed="${s.a === picked}">${s.a.name}</button>`).join('');
     places.querySelectorAll('button').forEach((b, i) => b.onclick = () => { picked = stops[i].a; load(); });
     body.innerHTML = '<p class="cmuted">Loading…</p>';
@@ -178,7 +181,7 @@ const conditions = (() => {
   const xs = (h, x0, x1) => PL + (h - x0) / (x1 - x0) * (W - PL - PR);
   function frame(x0, x1, H, PT, PB, start, end, nowH) {
     let s = `<rect x="${xs(start, x0, x1)}" y="${PT}" width="${xs(end, x0, x1) - xs(start, x0, x1)}" height="${H - PT - PB}" class="race"/>`
-      + `<text x="${xs(start, x0, x1) + 3}" y="${H - PB - 3}" class="racel">race</text>`;
+      + `<text x="${xs(start, x0, x1) + 3}" y="${H - PB - 3}" class="racel">${custom() ? 'race' : 'next ' + NOW_H + ' h'}</text>`;
     for (let h = x0; h <= x1; h++) s += `<text x="${xs(h, x0, x1)}" y="${H - 4}" class="tick" text-anchor="middle">${h % 24}</text>`;
     if (nowH !== false && nowH >= x0 && nowH <= x1) s += `<line x1="${xs(nowH, x0, x1)}" x2="${xs(nowH, x0, x1)}" y1="${PT}" y2="${H - PB}" class="now"/><text x="${xs(nowH, x0, x1) + 3}" y="${PT + 9}" class="nowl">now</text>`;
     return s;
@@ -238,7 +241,10 @@ const conditions = (() => {
   when.addEventListener('change', e => {
     const k = e.target.dataset.k;
     if (!k || !/^\d\d:\d\d$/.test(e.target.value)) return;
-    store.set(win(), {...span(), [k]: e.target.value});
+    const w = {...span(), [k]: e.target.value, date: new Date().toDateString()};
+    // A first race start (or one past the end): end it after the event's usual race length.
+    if (k === 'start' && (!custom() || hourOf('x ' + w.end) <= hourOf('x ' + w.start))) w.end = hm(Math.min(hourOf('x ' + w.start) + cfg.raceHours, 23 + 59 / 60));
+    store.set(win(), w);
     load();
   });
   document.getElementById('condclose').onclick = () => panel.hidden = true;
@@ -249,6 +255,6 @@ const conditions = (() => {
     setTimeout(() => panel.hidden || !cfg || load());  // after courses.js has drawn the new course
   });
   // span: the race window, for race.js's clock.
-  return {open, span: () => cfg && span(),
+  return {open, span: () => cfg && span(), custom: () => !!custom(),
     cached, currentAt, compass, ymd, prune};  // explore.js reuses the fetching and caching
 })();
