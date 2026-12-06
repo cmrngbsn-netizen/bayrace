@@ -161,8 +161,12 @@ const race = (() => {
       `COG <b>${on.cog == null ? '---°' : deg(mag(on.cog))}</b>`, `SOG <b>${on.sog == null ? '--' : on.sog.toFixed(1)}</b> kt`,
       ...(pre ? [] : [`VMG <b>${vmg == null ? '--' : vmg.toFixed(1)}</b> kt`, `ETA <b>${vmg > 0.3 ? clock(dist / 1852 / vmg * 3600) : '--'}</b>`])].map(s => `<span>${s}</span>`).join('');
     q('.rtime').textContent = on.done ? `Finished in ${clock((on.done - start) / 1000)}` : !start ? '' : pre ? `Start in ${clock((start - now) / 1000)}` : `Racing ${clock((now - start) / 1000)}`;
-    q('.rgps').textContent = (on.acc != null ? `GPS ±${Math.round(on.acc)} m` : '') + (on.lock ? '' : ' · screen may lock: set Auto-Lock to Never');
+    q('.rgps').textContent = on.acc != null ? `GPS ±${Math.round(on.acc)} m` : '';
     q('[data-a=center]').hidden = on.follow;
+    const sb = q('[data-a=stop]'), armed = on.stopArm > now - 4000;
+    sb.textContent = armed ? 'Tap again' : 'Stop'; sb.classList.toggle('arm', armed);
+    const si = q('.rstart input'), sv = start ? new Date(start).toTimeString().slice(0, 5) : '';
+    if (document.activeElement !== si && si.value !== sv) si.value = sv;
     q('.rmini span').textContent = here ? mini : (on.err || 'Waiting for GPS…');
     document.body.classList.toggle('racemin', !!on.min);
 
@@ -190,7 +194,8 @@ const race = (() => {
   const save = () => store.set('race', {event: on.event, course: on.course, idx: on.idx, t0: on.t0, track: on.track, done: on.done || null,
     line: on.line || null, startAt: on.startAt || null});
   async function wake() {
-    try { on.lock = await navigator.wakeLock.request('screen'); on.lock.addEventListener('release', () => { if (on) { on.lock = null; show(); } }); } catch { on && (on.lock = null); }
+    try { on.lock = await navigator.wakeLock.request('screen'); on.lock.addEventListener('release', () => { if (on) { on.lock = null; show(); } }); }
+    catch { if (on) { on.lock = null; showStatus('The screen may lock and stop GPS: set Auto-Lock to Never in Settings › Display', 7000); } }
     show();
   }
   document.addEventListener('visibilitychange', () => on && document.visibilityState === 'visible' && !on.lock && wake());
@@ -212,7 +217,13 @@ const race = (() => {
       + '<div class="rline"><button type="button" class="btn alt" data-a="boat">Ping boat</button><button type="button" class="btn alt" data-a="pin">Ping pin</button>'
       + '<button type="button" class="btn alt" data-a="sync" aria-label="Round the countdown to the nearest minute">Sync</button></div>'
       + '<div class="rstats"></div>'
-      + '<div class="rfoot"><div><div class="rtime"></div><div class="rgps"></div></div><button type="button" class="btn alt" data-a="center">Center</button><button type="button" class="btn" data-a="stop">Stop</button></div></div>';
+      + '<div class="rfoot"><label class="rstart"><small>Start</small><input type="time" step="60" aria-label="Your start time"></label><div><div class="rtime"></div><div class="rgps"></div></div>'
+      + '<button type="button" class="btn alt" data-a="center">Center</button><button type="button" class="btn" data-a="stop">Stop</button></div></div>';
+    panel.querySelector('.rstart input').onchange = e => {  // your own start: it moves the countdown and the clock
+      const [H, M] = (e.target.value || '').split(':');
+      if (M == null) return;
+      const d = new Date(); d.setHours(+H, +M, 0, 0); on.startAt = +d; save(); show();
+    };
     panel.hidden = false;
     on.watch = navigator.geolocation.watchPosition(fix, fail, {enableHighAccuracy: true, maximumAge: 0, timeout: 20000});
     on.tick = setInterval(show, 1000);  // clocks keep moving between fixes
@@ -221,8 +232,10 @@ const race = (() => {
     save();
     placeLabels();
   }
+  // Stop takes two taps (a confirm() pop-up can be blocked, and does nothing then).
   function stop() {
-    if (!on || !confirm('Stop race mode? Your track is kept.')) return;
+    if (!on) return;
+    if (!(on.stopArm > Date.now() - 4000)) { on.stopArm = Date.now(); return show(); }
     navigator.geolocation.clearWatch(on.watch);
     clearInterval(on.tick);
     if (on.lock) on.lock.release();

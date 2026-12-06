@@ -186,6 +186,8 @@ html,body{margin:0;height:100%;background:#0b2a3d;-webkit-user-select:none;user-
 .rsteer.ok{background:#2e7d32;color:#fff}
 .rsteer.far{background:#eb6834;color:#fff}
 .rsteer.idle{font-size:14px;font-weight:500;color:#52514e}
+.rstart input::-webkit-calendar-picker-indicator{display:none}
+.rsteer.idle b{font-size:inherit;color:#0b2a3d}
 .rstats{display:flex;justify-content:space-between;font-size:13px;color:#3b3a37;font-variant-numeric:tabular-nums}
 .rstats b{font-size:16px;color:#111}
 .rfoot{display:flex;align-items:center;gap:8px}
@@ -194,3 +196,7 @@ html,body{margin:0;height:100%;background:#0b2a3d;-webkit-user-select:none;user-
 .rgps{font-size:11px;color:#52514e}
 .rfoot .btn{height:38px}
 .rfoot .btn[hidden]{display:none}
+.rfoot .btn.arm{background:#c62828;border-color:#c62828;padding:0 10px;font-size:14px}
+.rstart{display:flex;flex-direction:column;flex:none}
+.rstart small{font-size:11px;color:#52514e;text-transform:uppercase;letter-spacing:.04em}
+.rstart input{width:118px;box-sizing:border-box;height:34px;font:600 16px -apple-system,system-ui,sans-serif;padding:0 4px;border:1.5px solid #c9c8c2;border-radius:8px;background:#fff;color:#111;font-variant-numeric:tabular-nums}
