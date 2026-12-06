@@ -145,9 +145,9 @@ html,body{margin:0;height:100%;background:#0b2a3d;-webkit-user-select:none;user-
 .xw svg,.xc svg{position:absolute;left:-11px;top:-11px;width:22px;height:22px;overflow:visible}
 .xw svg{stroke:#0b2a3d;stroke-width:1.8;stroke-linejoin:round;left:-12px;top:-12px;width:24px;height:24px;filter:drop-shadow(0 0 1.2px #fff)}
 .xc svg{fill:#0b2a3d;stroke:#fff;stroke-width:2;stroke-linejoin:round;left:-13px;top:-13px;width:26px;height:26px}
-.xw b,.xc b{position:absolute;top:12px;left:0;transform:translateX(-50%);font:700 11px -apple-system,system-ui,sans-serif;color:#0b2a3d;white-space:nowrap;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff}
-.xw b{font-size:12.5px;font-weight:800;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 4px #fff}
-.xc b{top:14px;color:#fff;background:#0b2a3d;padding:0 4px;border-radius:4px;line-height:15px;text-shadow:none;box-shadow:0 0 0 1.5px #fff}
+.xw b,.xc b{position:absolute;top:0;left:0;transform:translate(-50%,-50%);font:700 11px/15px -apple-system,system-ui,sans-serif;color:#0b2a3d;white-space:nowrap;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff}
+.xw b{font-size:12.5px;line-height:15px;font-weight:800;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 4px #fff}
+.xc b{color:#fff;background:#0b2a3d;padding:0 4px;border-radius:4px;line-height:15px;text-shadow:none;box-shadow:0 0 0 1.5px #fff}
 .xnote .kw{display:inline-block;width:0;height:0;border:5px solid transparent;border-bottom:9px solid #4cbf8a;margin:0 5px -1px 0;vertical-align:1px}
 .xnote .kc{display:inline-block;background:#0b2a3d;color:#fff;font-weight:700;font-size:10px;padding:0 3px;border-radius:3px;margin-right:5px}
 
@@ -190,7 +190,6 @@ html,body{margin:0;height:100%;background:#0b2a3d;-webkit-user-select:none;user-
 .rsteer.ok{background:#2e7d32;color:#fff}
 .rsteer.far{background:#eb6834;color:#fff}
 .rsteer.idle{font-size:14px;font-weight:500;color:#52514e}
-.rstart input::-webkit-calendar-picker-indicator{display:none}
 .rsteer.idle b{font-size:inherit;color:#0b2a3d}
 .rstats{display:flex;justify-content:space-between;font-size:13px;color:#3b3a37;font-variant-numeric:tabular-nums}
 .rstats b{font-size:16px;color:#111}
@@ -202,6 +201,13 @@ html,body{margin:0;height:100%;background:#0b2a3d;-webkit-user-select:none;user-
 .rfoot .btn{height:38px}
 .rfoot .btn[hidden]{display:none}
 .rfoot .btn.arm{background:#c62828;border-color:#c62828;padding:0 10px;font-size:14px}
-.rstart{display:flex;flex-direction:column;flex:none}
-.rstart small{font-size:11px;color:#52514e;text-transform:uppercase;letter-spacing:.04em}
-.rstart input{width:118px;box-sizing:border-box;height:34px;font:600 16px -apple-system,system-ui,sans-serif;padding:0 4px;border:1.5px solid #c9c8c2;border-radius:8px;background:#fff;color:#111;font-variant-numeric:tabular-nums}
+#condwhen .tlab{margin-left:auto;font-size:11px;color:#52514e;text-transform:uppercase;letter-spacing:.04em}
+.rtimer[hidden],.rt-off[hidden],.rt-on[hidden]{display:none}
+.rt-off,.rt-on{display:flex;gap:6px;align-items:flex-end}
+.rt-off .btn,.rt-on .btn{flex:1;height:38px;padding:0 6px}
+.rt-off label{display:flex;flex-direction:column;flex:1.4;min-width:0}
+.rt-off small{font-size:11px;color:#52514e;text-transform:uppercase;letter-spacing:.04em}
+.rt-off input{width:100%;box-sizing:border-box;height:38px;font:600 16px -apple-system,system-ui,sans-serif;padding:0 4px;border:1.5px solid #c9c8c2;border-radius:10px;background:#fff;color:#111}
+.rt-off input::-webkit-calendar-picker-indicator{display:none}
+.rbig>div.soon{background:#eb6834}
+.rsteer small{display:block;font-size:12px;font-weight:500;margin-top:2px}

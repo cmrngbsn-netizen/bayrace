@@ -365,16 +365,15 @@ function popup(id, side, order) {
   return el;
 }
 
-// Switch to an event: fill the course list, put back the course last shown for it.
+// Switch to an event: fill the course list and show its first course.
 function useEvent(ev) {
   event = ev;
   store.set('event', ev.id);
   eventSel.value = ev.id;
   const sections = [...new Set(ev.courses.map(c => c.section))];
-  select.innerHTML = '<option value="">Course</option>' + sections.map(s =>
+  select.innerHTML = sections.map(s =>
     `<optgroup label="${s}">${ev.courses.filter(c => c.section === s).map(c => `<option value="${c.no}">Course ${c.no}</option>`).join('')}</optgroup>`).join('');
-  const last = store.get(`course:${ev.id}`) ?? (ev.id === 'cyc-fnr-2026' ? store.get('course') : null);  // 'course': before there were events
-  select.value = last && ev.courses.some(c => c.no === last) ? last : '';
+  select.value = ev.courses[0].no;
   select.dispatchEvent(new Event('change'));  // draws it; conditions.js follows along
 }
 

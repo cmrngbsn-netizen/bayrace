@@ -3,7 +3,8 @@
 // the next mark of the course on screen, with how far to turn to point at it. The next mark moves
 // on by itself within ARRIVE of a mark; ◀ ▶ override. The screen is kept awake (a web app gets no
 // GPS while the phone is locked), and the track is saved on the device so a reload can resume it.
-// Before the start: ping the two ends of the line for distance to it, time to burn and the favored end.
+// Before the start: a race watch (5 or 3 min, Sync to the minute) or a countdown to a set time, and
+// pinging the two ends of the line for distance to it, time to burn and the favored end.
 // ▾ shrinks the panel to one line so the rest of the app (Tides & Wind, Layers) can be used meanwhile.
 const race = (() => {
   const VAR = 12.8;        // magnetic variation, ° east (San Francisco Bay, 2026)
@@ -36,13 +37,8 @@ const race = (() => {
     const A = P(a), B = P(b), C = P(ln.boat), D = P(ln.pin), x = (o, p, q) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
     return (x(C, D, A) > 0) !== (x(C, D, B) > 0) && (x(A, B, C) > 0) !== (x(A, B, D) > 0);
   };
-  // The gun: synced on the water, else the race window's start (Tides & Wind), today.
-  const startTime = () => {
-    if (on.startAt) return on.startAt;
-    const w = conditions.span();
-    if (!w) return null;
-    const [H, M] = w.start.split(':'), d = new Date(); d.setHours(+H, +M, 0, 0); return +d;
-  };
+  // The gun: only once you set a timer (a race watch, or a countdown to a time you pick).
+  const startTime = () => on.startAt || null;
 
   // ---- GPS ----
   function fix(p) {
@@ -109,7 +105,7 @@ const race = (() => {
     }
     // Favored end (forecast wind for the start hour): the one further upwind, or further downwind
     // when the first mark is downwind; by how far.
-    if (on.wind != null) {
+    if (on.wind != null && on.windKt >= 3) {  // lighter than that, the forecast direction means little
       const r = on.wind * Math.PI / 180, w = {x: Math.sin(r), y: Math.cos(r)}, upStart = w.x * n.x + w.y * n.y > 0;
       const up = (p.x * w.x + p.y * w.y) * (upStart ? 1 : -1);
       out.fav = Math.abs(up) < 3 ? 'Square line' : `${up > 0 ? 'Pin' : 'Boat'} end favored by ${Math.round(Math.abs(up))} m`;
@@ -136,7 +132,8 @@ const race = (() => {
   function show() {
     if (!on) return;
     const T = targets(), tg = T[Math.min(on.idx, T.length - 1)], here = on.here, start = startTime(), now = Date.now();
-    const pre = start && now < start && !on.done && on.idx === 0;
+    const pre = start && now < start && !on.done && on.idx === 0;  // the timer is counting down
+    const before = !on.done && on.idx === 0 && !(start && now >= start);  // timer and line tools still useful
     const lost = on.lastFix && now - on.lastFix > 15000, lostMsg = lost && `GPS signal lost ${clock((now - on.lastFix) / 1000)} ago: numbers are from then`;
     const brg = here && bearing(here, tg.pos), dist = here && meters(here, tg.pos);
     const diff = brg != null && on.cog != null ? ((brg - on.cog + 540) % 360) - 180 : null;
@@ -151,18 +148,20 @@ const race = (() => {
     const [b1, b2] = panel.querySelectorAll('.rbig>div'), st = q('.rsteer');
     if (pre) {
       // Before the gun: the line, when both ends are pinged; else the countdown and the first mark.
+      // Countdown and the line (or the first mark until the line is pinged); burn and the line's facts below.
       const left = (start - now) / 1000, burn = li && li.toLine != null && !li.over ? left - li.toLine : null;
-      big = li && li.dist != null
-        ? [[li.over ? `OCS ${len(li.dist)}` : len(li.dist), li.over ? 'Over the line!' : 'To the line', li.over ? ' bad' : ''],
-          [burn == null ? '--' : burn >= 0 ? clock(burn) : `-${clock(-burn)}`, li.over ? 'Get back behind it' : burn == null ? `Time to burn (over ${MIN_KT} kt)` : burn >= 0 ? 'Time to burn' : 'Late — go now', burn != null && burn < 0 ? ' bad' : '']]
-        : [[clock(left), 'Start in', ''], [brg == null ? '---°' : deg(mag(brg)), 'First mark (magnetic)', '']];
-      st.className = 'rsteer idle';
+      big = [[clock(left), 'Start in', left <= 60 ? ' soon' : ''],
+        li && li.dist != null ? [li.over ? `OCS ${len(li.dist)}` : len(li.dist), li.over ? 'Over the line!' : 'To the line', li.over ? ' bad' : '']
+          : [brg == null ? '---°' : deg(mag(brg)), 'First mark (magnetic)', '']];
+      const facts = li ? `${li.fav ? `${li.fav} · ` : ''}Line ${deg(mag(li.brg))}M, ${Math.round(li.length)} m${on.wind != null ? ` · wind ${deg(mag(on.wind))}M ${Math.round(on.windKt)} kt (forecast)` : ''}` : '';
+      st.className = 'rsteer' + (!li || li.dist == null ? ' idle' : li.over || (burn != null && burn < 0) ? ' far' : burn != null ? ' ok' : ' idle');
       st.innerHTML = !here ? waiting()
         : !on.line || !on.line.boat ? 'Sail past the committee boat and tap <b>Ping boat</b>'
         : !on.line.pin ? 'Now sail past the pin and tap <b>Ping pin</b>'
         : !li ? 'The two ends are too close: ping them again'
-        : `${li.fav ? `<b>${li.fav}</b> · ` : ''}Line ${deg(mag(li.brg))}M, ${Math.round(li.length)} m${on.wind != null ? ` · wind ${deg(mag(on.wind))}M ${Math.round(on.windKt)} kt (forecast)` : ''}`;
-      mini = `Start ${clock(left)}${li && li.dist != null ? ` · ${li.over ? 'OCS ' : 'line '}${plain(len(li.dist))}` : ''}${big[1][1] === 'Time to burn' ? ` · burn ${plain(big[1][0])}` : ''}`;
+        : (li.over ? 'Over the line: get back behind it' : burn == null ? `Time to burn shows once you're moving (over ${MIN_KT} kt)`
+          : burn >= 0 ? `Time to burn <b>${clock(burn)}</b>` : `Late by <b>${clock(-burn)}</b>: go now`) + `<small>${facts}</small>`;
+      mini = `Start ${clock(left)}${li && li.dist != null ? ` · ${li.over ? 'OCS ' : 'line '}${plain(len(li.dist))}` : ''}${burn != null && !li.over ? ` · burn ${burn >= 0 ? clock(burn) : '-' + clock(-burn)}` : ''}`;
     } else {
       big = [[brg == null ? '---°' : deg(mag(brg)), 'To the mark (magnetic)', ''], [dist == null ? '--' : len(dist), 'Distance', '']];
       st.className = 'rsteer' + (diff == null ? ' idle' : Math.abs(diff) <= 5 ? ' ok' : Math.abs(diff) > 20 ? ' far' : '');
@@ -172,13 +171,15 @@ const race = (() => {
       mini = `${tg.id === 'Finish' ? 'Finish' : `To ${tg.id}`} · ${plain(big[0][0])}M · ${plain(big[1][0])}${steerWords ? ` · ${steerWords}` : ''}`;
     }
     [b1, b2].forEach((b, i) => { b.className = big[i][2].trim(); b.querySelector('b').innerHTML = big[i][0]; b.querySelector('small').textContent = big[i][1]; });
-    q('.rline').hidden = !pre;
+    q('.rline').hidden = !before;
+    q('.rtimer').hidden = !before;
+    q('.rt-off').hidden = !!pre; q('.rt-on').hidden = !pre;
     q('[data-a=boat]').classList.toggle('alt', !(on.line && on.line.boat));
     q('[data-a=pin]').classList.toggle('alt', !(on.line && on.line.pin));
     q('.rstats').innerHTML = [
       `COG <b>${on.cog == null ? '---°' : deg(mag(on.cog))}</b>`, `SOG <b>${on.sog == null ? '--' : on.sog.toFixed(1)}</b> kt`,
       ...(pre ? [] : [`VMG <b>${vmg == null ? '--' : vmg.toFixed(1)}</b> kt`, `ETA <b>${vmg > 0.3 ? clock(dist / 1852 / vmg * 3600) : '--'}</b>`])].map(s => `<span>${s}</span>`).join('');
-    q('.rtime').textContent = on.done ? (start ? `Finished in ${clock((on.done - start) / 1000)}` : 'Finished') : !start ? '' : now < start ? `Start in ${clock((start - now) / 1000)}` : `Racing ${clock((now - start) / 1000)}`;
+    q('.rtime').textContent = on.done ? (start ? `Finished in ${clock((on.done - start) / 1000)}` : 'Finished') : !start ? 'No start timer' : now < start ? `Start in ${clock((start - now) / 1000)}` : `Racing ${clock((now - start) / 1000)}`;
     const rg = q('.rgps');
     rg.textContent = lost ? 'GPS lost' : on.acc == null ? '' : on.acc > 60 ? `GPS weak ±${Math.round(on.acc)} m` : `GPS ±${Math.round(on.acc)} m`;
     rg.classList.toggle('warn', !!lost || on.acc > 60);
@@ -186,8 +187,6 @@ const race = (() => {
     q('[data-a=center]').hidden = on.follow;
     const sb = q('[data-a=stop]'), armed = on.stopArm > now - 4000;
     sb.textContent = armed ? 'Tap again' : 'Stop'; sb.classList.toggle('arm', armed);
-    const si = q('.rstart input'), sv = start ? new Date(start).toTimeString().slice(0, 5) : '';
-    if (document.activeElement !== si && si.value !== sv) si.value = sv;
     q('.rmini span').textContent = lost ? 'GPS lost' + (here ? ` · ${mini}` : '') : here ? mini : waiting();
     document.body.classList.toggle('racemin', !!on.min);
 
@@ -206,7 +205,7 @@ const race = (() => {
         // Refit when something is off screen, or when it would all fit much closer in (closing on a mark).
         const inner = L.latLngBounds(map.containerPointToLatLng([40, 60]), map.containerPointToLatLng([map.getSize().x - 40, map.getSize().y - dock.offsetHeight - 30]));
         const fit = {paddingTopLeft: [40, 60], paddingBottomRight: [40, dock.offsetHeight + 30], maxZoom: 16}, b = L.latLngBounds(want);
-        if (want.some(p => !inner.contains(p)) || Math.min(16, map.getBoundsZoom(b, false, L.point(80, dock.offsetHeight + 90))) - map.getZoom() >= 1.5) map.fitBounds(b, fit);
+        if (want.some(p => !inner.contains(p)) || Math.min(16, map.getBoundsZoom(b, false, L.point(80, dock.offsetHeight + 90))) - map.getZoom() >= 1) map.fitBounds(b, fit);
       }
     }
   }
@@ -235,15 +234,20 @@ const race = (() => {
       + `<button type="button" class="btn alt icon" data-a="next" aria-label="Next mark">▶</button><button type="button" class="btn alt icon" data-a="min" aria-label="Shrink the race panel">▾</button></div>`
       + '<div class="rbig"><div><b></b><small></small></div><div><b></b><small></small></div></div>'
       + '<div class="rsteer"></div>'
-      + '<div class="rline"><button type="button" class="btn alt" data-a="boat">Ping boat</button><button type="button" class="btn alt" data-a="pin">Ping pin</button>'
-      + '<button type="button" class="btn alt" data-a="sync" aria-label="Round the countdown to the nearest minute">Sync</button></div>'
+      + '<div class="rtimer"><div class="rt-off"><button type="button" class="btn" data-a="w5">5 min</button><button type="button" class="btn" data-a="w3">3 min</button>'
+      + '<label><small>Or start at</small><input type="time" step="60" aria-label="Count down to this start time"></label></div>'
+      + '<div class="rt-on"><button type="button" class="btn alt" data-a="sync" aria-label="Round the countdown to the nearest minute">Sync</button>'
+      + '<button type="button" class="btn alt" data-a="cancel">Cancel timer</button></div></div>'
+      + '<div class="rline"><button type="button" class="btn alt" data-a="boat">Ping boat</button><button type="button" class="btn alt" data-a="pin">Ping pin</button></div>'
       + '<div class="rstats"></div>'
-      + '<div class="rfoot"><label class="rstart"><small>Start</small><input type="time" step="60" aria-label="Your start time"></label><div><div class="rtime"></div><div class="rgps"></div></div>'
+      + '<div class="rfoot"><div><div class="rtime"></div><div class="rgps"></div></div>'
       + '<button type="button" class="btn alt" data-a="center">Center</button><button type="button" class="btn" data-a="stop">Stop</button></div></div>';
-    panel.querySelector('.rstart input').onchange = e => {  // your own start: it moves the countdown and the clock
+    panel.querySelector('.rt-off input').onchange = e => {  // count down to a start time you pick (today)
       const [H, M] = (e.target.value || '').split(':');
       if (M == null) return;
-      const d = new Date(); d.setHours(+H, +M, 0, 0); on.startAt = +d; save(); show();
+      const d = new Date(); d.setHours(+H, +M, 0, 0);
+      if (+d <= Date.now()) return showStatus('That time has already passed', 3000);
+      on.startAt = +d; e.target.value = ''; loadWind(); save(); show();
     };
     panel.hidden = false;
     on.watch = navigator.geolocation.watchPosition(fix, fail, {enableHighAccuracy: true, maximumAge: 0, timeout: 20000});
@@ -300,6 +304,8 @@ const race = (() => {
       showStatus(`${act === 'boat' ? 'Boat end' : 'Pin'} set here`, 2500);
       if (act === 'boat') loadWind();
     }
+    if (act === 'w5' || act === 'w3') { on.startAt = Date.now() + (act === 'w5' ? 5 : 3) * 60000; loadWind(); }  // race watch: tap at the gun
+    if (act === 'cancel') on.startAt = null;
     if (act === 'sync') {  // at a gun: round what's left to the whole minute
       const s = startTime();
       if (s) on.startAt = Date.now() + Math.round((s - Date.now()) / 60000) * 60000;

@@ -78,7 +78,7 @@ const showStatus = (msg, ms = 3000) => { status.textContent = msg; status.hidden
 
 // Layer picker, inside the bottom card (Leaflet's own control sat under other buttons on phones).
 // Chosen = filled button, not chosen = outlined.
-const OVERLAYS = {'YRA marks': groups.yra, 'Club marks': groups.other};
+const OVERLAYS = {'YRA Marks': groups.yra, 'Club Marks': groups.other};
 const layersEl = document.getElementById('layers'), layerBtn = document.getElementById('layerbtn');
 function drawLayers() {
   layersEl.innerHTML = `<div class="lrow"><span>Map</span>${Object.keys(BASEMAPS).map(n => `<button type="button" class="btn${n === base ? '' : ' alt'}" data-base="${n}">${n}</button>`).join('')}</div>`
