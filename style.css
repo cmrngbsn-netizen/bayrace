@@ -87,10 +87,11 @@ html,body{margin:0;height:100%;background:#0b2a3d;-webkit-user-select:none;user-
 #cond{position:absolute;z-index:1100;top:0;right:0;bottom:0;width:min(420px,100%);overflow-y:auto;background:#fcfcfb;color:#0b0b0b;box-shadow:-2px 0 12px #0005;padding:calc(10px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));box-sizing:border-box;font:14px -apple-system,system-ui,sans-serif;-webkit-user-select:text;user-select:text}
 #cond header{display:flex;align-items:center;justify-content:space-between}
 #cond h2{margin:4px 0;font-size:20px}
-#condwhen{font-size:15px;color:#33322f;margin-bottom:2px}
+#condwhen{font-size:15px;color:#33322f;margin:8px 0 2px}  /* clear of the × above */
 #condwhen .trow{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#condwhen .tedit{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:8px;padding:8px 10px;background:#eef3f8;border-radius:10px;font-size:13px;color:#52514e}
+#condwhen .tedit{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;margin-top:8px;padding:8px 10px;background:#eef3f8;border-radius:10px;font-size:13px;color:#52514e}
 #condwhen .tedit[hidden]{display:none}
+#condwhen .treset{flex-basis:100%;max-width:140px}  /* its own row, centered */
 #condwhen .tedit input{font:16px system-ui;margin-left:4px}
 #condwhen .tedit .btn,#condplaces .btn{height:34px;padding:0 12px;font-size:14px}
 #condplaces{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 10px}

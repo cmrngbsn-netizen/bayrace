@@ -2,7 +2,8 @@
 // Conditions map (where the app opens): forecast wind over the Central Bay and Gate, or tidal
 // current at the NOAA stations, for one hour of today (of tomorrow once today's sailing hours are over).
 // Wind: HRRR 3 km model (GFS beyond its range) via Open-Meteo, one request for every point in
-// data/water.json. Current: NOAA predictions, fetched and cached like Tides & Wind (conditions.js).
+// data/water.json (a ~0.45 nm grid, so narrow water like the Gate gets arrows too).
+// Current: NOAA predictions, fetched and cached like Tides & Wind (conditions.js).
 const explore = (() => {
   const BOX = L.latLngBounds([37.775, -122.535], [37.93, -122.33]);  // what's covered
   const VIEW = L.latLngBounds([37.795, -122.49], [37.895, -122.37]);  // what opens on screen: the Gate to Treasure Island
@@ -45,13 +46,13 @@ const explore = (() => {
   async function loadWind() {
     const d = conditions.ymd(day), date = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`, P = water.points;
     const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + P.map(p => p[0]).join(',') + '&longitude=' + P.map(p => p[1]).join(',')
-      + '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn&timezone=America%2FLos_Angeles&forecast_days=2&models=gfs_seamless';
+      + `&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn&timezone=America%2FLos_Angeles&start_date=${date}&end_date=${date}&models=gfs_seamless`;  // just the day shown
     // Keep just this day's 24 hours per point: {s: speed, d: direction from, g: gust}.
     const pick = res => [].concat(res).map(r => {
       const i = r.hourly.time.findIndex(t => t.startsWith(date)), cut = a => i < 0 ? [] : a.slice(i, i + 24).map(v => v == null ? null : Math.round(v));
       return {s: cut(r.hourly.wind_speed_10m), d: cut(r.hourly.wind_direction_10m), g: cut(r.hourly.wind_gusts_10m)};
     });
-    wind = await conditions.cached(url, `omwind:${d}`, 30 * 60e3, pick);
+    wind = await conditions.cached(url, `omwind2:${d}`, 30 * 60e3, pick);  // 2: the finer grid
     windTried = true;
     if (on) render();
   }
