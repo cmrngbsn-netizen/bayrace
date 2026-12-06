@@ -35,7 +35,7 @@ const explore = (() => {
   const arrows = L.layerGroup();
   map.createPane('wash').style.zIndex = 350;  // above the chart, below course lines and markers
   const wash = L.DomUtil.create('canvas', 'xwash', map.getPane('wash'));
-  let on = false, mode = store.get('xmode') === 'current' ? 'current' : 'wind', day, hour, water, wind, cur = new Map(), hidMarks = [];
+  let on = false, mode = store.get('xmode') === 'current' ? 'current' : 'wind', day, hour, water, wind, windTried = false, cur = new Map(), curTried = 0, hidMarks = [];
 
   const waterReady = fetch('data/water.json').then(r => r.json()).then(w => water = w).catch(() => showStatus('Could not load the conditions map', 5000));
   const h12 = h => new Date(2000, 0, 1, h).toLocaleTimeString([], {hour: 'numeric'});
@@ -52,11 +52,14 @@ const explore = (() => {
       return {s: cut(r.hourly.wind_speed_10m), d: cut(r.hourly.wind_direction_10m), g: cut(r.hourly.wind_gusts_10m)};
     });
     wind = await conditions.cached(url, `omwind:${d}`, 30 * 60e3, pick);
+    windTried = true;
     if (on) render();
   }
   function loadCurrents() {
     const d = conditions.ymd(day);
+    curTried = 0;
     STATIONS.forEach(([id]) => conditions.currentAt(id, d).then(c => {
+      curTried++;
       const cp = c.res[0] && c.res[0].data.current_predictions, p = cp && cp.cp[0];
       if (p) cur.set(id, {pts: c.pts, flood: p.meanFloodDir, ebb: p.meanEbbDir});
       if (on && mode === 'current') render();
@@ -91,7 +94,7 @@ const explore = (() => {
       const age = wind && (wind.stale ? `Offline — forecast from ${ago(wind.t)}` : `Updated ${ago(wind.t)}`);
       legend.innerHTML = `<div class="xscale" style="background:linear-gradient(to right,${RAMP.map(([s, c]) => `${c} ${s / 34 * 100}%`).join(',')})"></div>`
         + `<div class="xticks">${[0, 10, 20, 30].map(s => `<span style="left:${s / 34 * 100}%">${s}</span>`).join('')}<span class="u">kt</span></div>`
-        + `<div class="xnote">${wind ? `Arrows fly downwind · HRRR model · ${age}` : water ? 'Loading wind forecast…' : ''}</div>`;
+        + `<div class="xnote">${wind ? `Arrows fly downwind · HRRR model · ${age}` : !water ? '' : windTried ? 'Wind forecast unavailable: no connection, and none saved on this phone yet' : 'Loading wind forecast…'}</div>`;
     } else {
       STATIONS.forEach(([id, , lat, lon]) => {
         const v = curAt(id), c = cur.get(id);
@@ -101,7 +104,7 @@ const explore = (() => {
         L.marker([lat, lon], {interactive: false, keyboard: false, icon: L.divIcon({className: 'xc', iconSize: [0, 0],
           html: `<svg viewBox="-13 -13 26 26" style="transform:rotate(${v > 0 ? c.flood : c.ebb}deg) scale(${k})">${shape}</svg><b>${sp < 0.1 ? 'slack' : sp.toFixed(1)}</b>`})}).addTo(arrows);
       });
-      legend.innerHTML = `<div class="xnote">Tidal current, kt · arrows show where the water flows · NOAA predictions${cur.size < STATIONS.length ? ` · loading ${STATIONS.length - cur.size} more…` : ''}</div>`;
+      legend.innerHTML = `<div class="xnote">Tidal current, kt · arrows show where the water flows · NOAA predictions${curTried < STATIONS.length ? ` · loading ${STATIONS.length - curTried} more…` : cur.size < STATIONS.length ? ` · ${STATIONS.length - cur.size} stations unavailable (no connection?)` : ''}</div>`;
     }
     drawWash();
   }

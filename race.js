@@ -25,8 +25,17 @@ const race = (() => {
   const plain = h => h.replace(/<i>/g, ' ').replace(/<[^>]+>/g, '');
 
   // The marks to sail to, in order, then the finish.
+  // The finish is the middle of the pinged line when there is one (same line as the start in these SIs).
   const targets = () => [...current.marks.map(t => { const [id, side] = t.split('-'); return {id, side, pos: markPos(id), island: !!(event.marks[id] || {}).island}; }).filter(t => t.pos),
-    {id: 'Finish', pos: L.latLng(event.finish.lat, event.finish.lon)}];
+    {id: 'Finish', pos: on && on.line && on.line.boat && on.line.pin ? L.latLngBounds([on.line.boat, on.line.pin]).getCenter() : L.latLng(event.finish.lat, event.finish.lon)}];
+  // Did the boat cross the pinged line between two positions?
+  const crossed = (a, b) => {
+    const ln = on.line;
+    if (!ln || !ln.boat || !ln.pin) return false;
+    const k = Math.cos(a.lat * Math.PI / 180), P = q => ({x: (q.lng !== undefined ? q.lng : q[1]) * k, y: q.lat !== undefined ? q.lat : q[0]});
+    const A = P(a), B = P(b), C = P(ln.boat), D = P(ln.pin), x = (o, p, q) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+    return (x(C, D, A) > 0) !== (x(C, D, B) > 0) && (x(A, B, C) > 0) !== (x(A, B, D) > 0);
+  };
   // The gun: synced on the water, else the race window's start (Tides & Wind), today.
   const startTime = () => {
     if (on.startAt) return on.startAt;
@@ -37,9 +46,11 @@ const race = (() => {
 
   // ---- GPS ----
   function fix(p) {
-    if (!on || p.coords.accuracy > 60) return;  // a wild fix is worse than none
+    if (!on) return;
+    on.acc = p.coords.accuracy; on.err = null;  // any fix: location is allowed
+    if (p.coords.accuracy > 60) return show();  // a wild fix is worse than none
     const here = L.latLng(p.coords.latitude, p.coords.longitude), t = p.timestamp || Date.now();
-    on.acc = p.coords.accuracy;
+    on.lastFix = Date.now();
     on.fixes.push({here, t});
     while (on.fixes.length > 2 && t - on.fixes[1].t > 15000) on.fixes.shift();
     // Course and speed over ground over the last few seconds: steadier than fix-to-fix.
@@ -52,6 +63,7 @@ const race = (() => {
       on.cv = on.cv ? [on.cv[0] * (1 - k) + Math.sin(r) * k, on.cv[1] * (1 - k) + Math.cos(r) * k] : [Math.sin(r), Math.cos(r)];
       on.cog = (Math.atan2(on.cv[0], on.cv[1]) * 180 / Math.PI + 360) % 360;
     } else { on.cog = null; on.cv = null; }
+    const prev = on.here;
     on.here = here;
     const last = on.track[on.track.length - 1];
     if (!last || (t / 1000 - on.t0) - last[0] >= 5 || meters(L.latLng(last[1], last[2]), here) > 15)
@@ -64,11 +76,16 @@ const race = (() => {
       if (navigator.vibrate) navigator.vibrate(200);
       on.follow = true;
     }
-    if (tg && tg.id === 'Finish' && !on.done && meters(here, tg.pos) < ARRIVE) on.done = Date.now();
+    if (tg && tg.id === 'Finish' && !on.done && (meters(here, tg.pos) < ARRIVE || (prev && crossed(prev, here)))) {
+      on.done = Date.now();
+      showStatus('Finished!', 5000);
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    }
     save();
     show();
   }
-  const fail = e => { on && (on.err = e.code === 1 ? 'Location is off for this site: allow it in Settings › Safari' : 'Waiting for GPS…'); show(); };
+  const fail = e => { on && (on.err = e.code === 1 ? 'Location is blocked: allow it in Settings › Privacy & Security › Location Services › Safari Websites' : null); show(); };
+  const waiting = () => on.err || (on.acc > 60 ? `Weak GPS signal (±${Math.round(on.acc)} m): waiting for a better fix…` : 'Waiting for GPS…');
 
   // ---- the start line ----
   // Flat x/y in meters from the boat end; the course side is the side the first mark is on.
@@ -120,6 +137,7 @@ const race = (() => {
     if (!on) return;
     const T = targets(), tg = T[Math.min(on.idx, T.length - 1)], here = on.here, start = startTime(), now = Date.now();
     const pre = start && now < start && !on.done && on.idx === 0;
+    const lost = on.lastFix && now - on.lastFix > 15000, lostMsg = lost && `GPS signal lost ${clock((now - on.lastFix) / 1000)} ago: numbers are from then`;
     const brg = here && bearing(here, tg.pos), dist = here && meters(here, tg.pos);
     const diff = brg != null && on.cog != null ? ((brg - on.cog + 540) % 360) - 180 : null;
     const vmg = diff != null ? on.sog * Math.cos(diff * Math.PI / 180) : null;
@@ -136,10 +154,10 @@ const race = (() => {
       const left = (start - now) / 1000, burn = li && li.toLine != null && !li.over ? left - li.toLine : null;
       big = li && li.dist != null
         ? [[li.over ? `OCS ${len(li.dist)}` : len(li.dist), li.over ? 'Over the line!' : 'To the line', li.over ? ' bad' : ''],
-          [burn == null ? '--' : burn >= 0 ? clock(burn) : `-${clock(-burn)}`, burn == null ? 'Time to burn (sail faster)' : burn >= 0 ? 'Time to burn' : 'Late — go now', burn != null && burn < 0 ? ' bad' : '']]
+          [burn == null ? '--' : burn >= 0 ? clock(burn) : `-${clock(-burn)}`, li.over ? 'Get back behind it' : burn == null ? `Time to burn (over ${MIN_KT} kt)` : burn >= 0 ? 'Time to burn' : 'Late — go now', burn != null && burn < 0 ? ' bad' : '']]
         : [[clock(left), 'Start in', ''], [brg == null ? '---°' : deg(mag(brg)), 'First mark (magnetic)', '']];
       st.className = 'rsteer idle';
-      st.innerHTML = !here ? (on.err || 'Waiting for GPS…')
+      st.innerHTML = !here ? waiting()
         : !on.line || !on.line.boat ? 'Sail past the committee boat and tap <b>Ping boat</b>'
         : !on.line.pin ? 'Now sail past the pin and tap <b>Ping pin</b>'
         : !li ? 'The two ends are too close: ping them again'
@@ -148,7 +166,7 @@ const race = (() => {
     } else {
       big = [[brg == null ? '---°' : deg(mag(brg)), 'To the mark (magnetic)', ''], [dist == null ? '--' : len(dist), 'Distance', '']];
       st.className = 'rsteer' + (diff == null ? ' idle' : Math.abs(diff) <= 5 ? ' ok' : Math.abs(diff) > 20 ? ' far' : '');
-      st.innerHTML = !here ? (on.err || 'Waiting for GPS…') : diff == null ? `Moving too slowly for a course reading (under ${MIN_KT} kt)`
+      st.innerHTML = !here ? waiting() : diff == null ? `Moving too slowly for a course reading (under ${MIN_KT} kt)`
         : Math.abs(diff) <= 5 ? 'On course ✓' : diff > 0 ? `Steer <b>${Math.round(diff)}°</b> right ▶` : `◀ Steer <b>${Math.round(-diff)}°</b> left`;
       if (tg.island && here) st.innerHTML += ' · round the island, then ▶';
       mini = `${tg.id === 'Finish' ? 'Finish' : `To ${tg.id}`} · ${plain(big[0][0])}M · ${plain(big[1][0])}${steerWords ? ` · ${steerWords}` : ''}`;
@@ -160,14 +178,17 @@ const race = (() => {
     q('.rstats').innerHTML = [
       `COG <b>${on.cog == null ? '---°' : deg(mag(on.cog))}</b>`, `SOG <b>${on.sog == null ? '--' : on.sog.toFixed(1)}</b> kt`,
       ...(pre ? [] : [`VMG <b>${vmg == null ? '--' : vmg.toFixed(1)}</b> kt`, `ETA <b>${vmg > 0.3 ? clock(dist / 1852 / vmg * 3600) : '--'}</b>`])].map(s => `<span>${s}</span>`).join('');
-    q('.rtime').textContent = on.done ? `Finished in ${clock((on.done - start) / 1000)}` : !start ? '' : pre ? `Start in ${clock((start - now) / 1000)}` : `Racing ${clock((now - start) / 1000)}`;
-    q('.rgps').textContent = on.acc != null ? `GPS ±${Math.round(on.acc)} m` : '';
+    q('.rtime').textContent = on.done ? (start ? `Finished in ${clock((on.done - start) / 1000)}` : 'Finished') : !start ? '' : now < start ? `Start in ${clock((start - now) / 1000)}` : `Racing ${clock((now - start) / 1000)}`;
+    const rg = q('.rgps');
+    rg.textContent = lost ? 'GPS lost' : on.acc == null ? '' : on.acc > 60 ? `GPS weak ±${Math.round(on.acc)} m` : `GPS ±${Math.round(on.acc)} m`;
+    rg.classList.toggle('warn', !!lost || on.acc > 60);
+    if (lost) { st.className = 'rsteer far'; st.textContent = lostMsg; }
     q('[data-a=center]').hidden = on.follow;
     const sb = q('[data-a=stop]'), armed = on.stopArm > now - 4000;
     sb.textContent = armed ? 'Tap again' : 'Stop'; sb.classList.toggle('arm', armed);
     const si = q('.rstart input'), sv = start ? new Date(start).toTimeString().slice(0, 5) : '';
     if (document.activeElement !== si && si.value !== sv) si.value = sv;
-    q('.rmini span').textContent = here ? mini : (on.err || 'Waiting for GPS…');
+    q('.rmini span').textContent = lost ? 'GPS lost' + (here ? ` · ${mini}` : '') : here ? mini : waiting();
     document.body.classList.toggle('racemin', !!on.min);
 
     // map: trail, the line, boat, line to the mark, the arrival ring

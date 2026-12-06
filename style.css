@@ -194,6 +194,7 @@ html,body{margin:0;height:100%;background:#0b2a3d;-webkit-user-select:none;user-
 .rfoot>div{flex:1;min-width:0}
 .rtime{font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}
 .rgps{font-size:11px;color:#52514e}
+.rgps.warn{color:#c62828;font-weight:700}
 .rfoot .btn{height:38px}
 .rfoot .btn[hidden]{display:none}
 .rfoot .btn.arm{background:#c62828;border-color:#c62828;padding:0 10px;font-size:14px}
