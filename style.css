@@ -201,7 +201,7 @@ html,body{margin:0;height:100%;background:#0b2a3d;-webkit-user-select:none;user-
 .rfoot .btn{height:38px}
 .rfoot .btn[hidden]{display:none}
 .rfoot .btn.arm{background:#c62828;border-color:#c62828;padding:0 10px;font-size:14px}
-#condwhen .tlab{margin-left:auto;font-size:11px;color:#52514e;text-transform:uppercase;letter-spacing:.04em}
+#condwhen .tlab{margin-left:auto;white-space:nowrap;font-size:11px;color:#52514e;text-transform:uppercase;letter-spacing:.04em}
 .rtimer[hidden],.rt-off[hidden],.rt-on[hidden]{display:none}
 .rt-off,.rt-on{display:flex;gap:6px;align-items:flex-end}
 .rt-off .btn,.rt-on .btn{flex:1;height:38px;padding:0 6px}

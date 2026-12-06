@@ -21,9 +21,10 @@ const conditions = (() => {
   // Time window shown: from now for the next NOW_H hours, until you set your race time (kept on
   // this device for the rest of the day, per event).
   const NOW_H = 3, win = () => `raceWindow:${event.id}`;
-  const custom = () => { const w = store.get(win()); return w && w.date === new Date().toDateString() ? w : null; };
+  const custom = () => { const w = store.get(win()); return w && w.date === new Date().toDateString() && w.start ? w : null; };  // set once it has a start
   const span = () => custom() || (() => { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; return {start: hm(h), end: hm(Math.min(h + NOW_H, 23 + 59 / 60))}; })();
-  const startH = () => hourOf('x ' + span().start), endH = () => { const e = hourOf('x ' + span().end); return e > startH() ? e : 24; };
+  const startH = () => hourOf('x ' + span().start), endH = () => { if (!span().end) return 24; const e = hourOf('x ' + span().end); return e > startH() ? e : 24; };  // no end yet: rest of the day
+  const ampm = h => { const m = Math.round(h * 60) % 1440, H = Math.floor(m / 60); return `${H % 12 || 12}:${pad(m % 60)} ${H < 12 ? 'AM' : 'PM'}`; };
 
   // fetch JSON; remember it on the device; fall back to the remembered copy when offline. A copy
   // younger than maxAge (ms) is used without asking again: tide and current predictions for a
@@ -116,11 +117,11 @@ const conditions = (() => {
     }
     const stop = stops.find(s => s.a === picked);
     const {start, end} = span();
-    when.innerHTML = `<div class="trow"><span>${date.toLocaleDateString(undefined, {weekday: 'long', month: 'short', day: 'numeric'})}</span>`
-      + (custom() ? `<span class="tlab">Race time</span><button type="button" class="btn${editing ? '' : ' alt'} trange" aria-expanded="${editing}">${start}–${end} <span aria-hidden="true">✎</span></button></div>`
-        : `<span class="tlab">Next ${NOW_H} h</span><button type="button" class="btn${editing ? '' : ' alt'} trange" aria-expanded="${editing}">Set race time <span aria-hidden="true">✎</span></button></div>`)
-      + `<div class="tedit"${editing ? '' : ' hidden'}><label>Start <input type="time" step="300" data-k="start" value="${start}"></label>`
-      + `<label>End <input type="time" step="300" data-k="end" value="${end}"></label>${custom() ? '<button type="button" class="btn alt treset">Back to now</button>' : ''}</div>`;
+    when.innerHTML = `<div class="trow"><span>${date.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'})}</span>`
+      + (custom() ? `<span class="tlab">Race time</span><button type="button" class="btn${editing ? '' : ' alt'} trange" aria-expanded="${editing}">${ampm(startH())}–${end ? ampm(endH()) : '…'} <span aria-hidden="true">✎</span></button></div>`
+        : `<button type="button" class="btn${editing ? '' : ' alt'} trange" aria-expanded="${editing}">Set race time <span aria-hidden="true">✎</span></button></div>`)
+      + `<div class="tedit"${editing ? '' : ' hidden'}><label>Start <input type="time" step="300" data-k="start" value="${custom() ? start : ''}"></label>`
+      + `<label>End <input type="time" step="300" data-k="end" value="${custom() && end ? end : ''}"></label>${custom() ? '<button type="button" class="btn alt treset">Back to now</button>' : ''}</div>`;
     places.innerHTML = stops.map(s => `<button type="button" class="btn${s.a === picked ? '' : ' alt'}" aria-pressed="${s.a === picked}">${s.a.name}</button>`).join('');
     places.querySelectorAll('button').forEach((b, i) => b.onclick = () => { picked = stops[i].a; load(); });
     body.innerHTML = '<p class="cmuted">Loading…</p>';
@@ -144,9 +145,9 @@ const conditions = (() => {
     if (v0 != null && v1 != null) {
       const d0 = dir(v0), d1 = dir(v1), kt = v => Math.abs(v).toFixed(1);
       curHead = `<b class="${d0.toLowerCase()}">${d0 === d1 && d0 !== 'Slack' ? `${d0} ${kt(v0)} → ${kt(v1)} kt` : `${d0 === 'Slack' ? d0 : `${d0} ${kt(v0)} kt`} → ${d1 === 'Slack' ? d1 : `${d1} ${kt(v1)} kt`}`}</b>`;
-      const evs = cur.evs.filter(e => e.h > start && e.h < end).map(e => e.type === 'slack' ? `slack ${hm(e.h)}` : `max ${e.type} ${kt(e.v)} kt at ${hm(e.h)}`);
+      const evs = cur.evs.filter(e => e.h > start && e.h < end).map(e => e.type === 'slack' ? `slack ${ampm(e.h)}` : `max ${e.type} ${kt(e.v)} kt at ${ampm(e.h)}`);
       const next = cur.evs.find(e => e.h >= end && e.type === 'slack');
-      curSub = evs.length ? evs.join(' · ') : next ? `next slack ${hm(next.h % 24)}${next.h >= 24 ? ' (after midnight)' : ''}` : '';
+      curSub = evs.length ? evs.join(' · ') : next ? `next slack ${ampm(next.h % 24)}${next.h >= 24 ? ' (after midnight)' : ''}` : '';
     }
 
     // Wind, hourly in knots; headline is the range over the race hours
@@ -163,7 +164,7 @@ const conditions = (() => {
 
     // highs and lows from midday on: the ones that matter for an evening race
     const tides = tide && tide.data.predictions ? tide.data.predictions.filter(p => p.t.slice(0, 10).replace(/-/g, '') === ymd(date) && hourOf(p.t) >= start - 6)
-      .map(p => `${p.type === 'H' ? 'High' : 'Low'} ${p.t.slice(11)} <span class="cmuted">${(+p.v).toFixed(1)} ft</span>`).join(' · ') : '';
+      .map(p => `${p.type === 'H' ? 'High' : 'Low'} ${ampm(hourOf(p.t))} <span class="cmuted">${(+p.v).toFixed(1)} ft</span>`).join(' · ') : '';
 
     body.innerHTML = (stop.marks.length ? `<p class="cnear">Marks here: ${stop.marks.join(', ')}</p>` : '')
       + `<div class="chead"><div class="crow"><span class="clab">Current</span><span>${curHead}${curSub ? `<br><span class="cmuted">${curSub}</span>` : ''}</span></div>`
@@ -172,8 +173,8 @@ const conditions = (() => {
       + (wind.length ? windChart(wind, x0, x1, start, end, nowH) : '')
       + (tides ? `<p class="ctide"><b>Tide</b> ${tides}</p>` : '')
       + `<p class="cmuted csrc">${missing ? `<span class="warn">Couldn't download some of this — check your connection.</span> ` : ''}${stale.length ? `<span class="warn">Offline — showing data saved ${ago(Math.min(...stale.map(r => r.t)))}.</span> ` : ''}NOAA current station ${picked.current}; NWS forecast. Predictions, not observations. Not for navigation.</p>`;
-    hover(body.querySelector('.cur svg'), x0, x1, h => { const v = at(h); return v == null ? '' : `<b>${hm(h)}</b> ${say(v)}`; });
-    hover(body.querySelector('.wind svg'), x0, x1, h => { const w = wind.find(w => w.h === Math.floor(h)); return w ? `<b>${hm(w.h)}</b> from ${compass(w.d)}, ${Math.round(w.s)} kt, gusts ${Math.round(w.g)} kt` : ''; });
+    hover(body.querySelector('.cur svg'), x0, x1, h => { const v = at(h); return v == null ? '' : `<b>${ampm(h)}</b> ${say(v)}`; });
+    hover(body.querySelector('.wind svg'), x0, x1, h => { const w = wind.find(w => w.h === Math.floor(h)); return w ? `<b>${ampm(w.h)}</b> from ${compass(w.d)}, ${Math.round(w.s)} kt, gusts ${Math.round(w.g)} kt` : ''; });
   }
 
   // ---- charts (inline SVG; viewBox scales to the panel width) ----
@@ -181,7 +182,7 @@ const conditions = (() => {
   const xs = (h, x0, x1) => PL + (h - x0) / (x1 - x0) * (W - PL - PR);
   function frame(x0, x1, H, PT, PB, start, end, nowH) {
     let s = `<rect x="${xs(start, x0, x1)}" y="${PT}" width="${xs(end, x0, x1) - xs(start, x0, x1)}" height="${H - PT - PB}" class="race"/>`
-      + `<text x="${xs(start, x0, x1) + 3}" y="${H - PB - 3}" class="racel">${custom() ? 'race' : 'next ' + NOW_H + ' h'}</text>`;
+      + `<text x="${xs(start, x0, x1) + 3}" y="${H - PB - 3}" class="racel">${custom() ? 'race' : ''}</text>`;
     for (let h = x0; h <= x1; h++) s += `<text x="${xs(h, x0, x1)}" y="${H - 4}" class="tick" text-anchor="middle">${h % 24}</text>`;
     if (nowH !== false && nowH >= x0 && nowH <= x1) s += `<line x1="${xs(nowH, x0, x1)}" x2="${xs(nowH, x0, x1)}" y1="${PT}" y2="${H - PB}" class="now"/><text x="${xs(nowH, x0, x1) + 3}" y="${PT + 9}" class="nowl">now</text>`;
     return s;
@@ -241,9 +242,8 @@ const conditions = (() => {
   when.addEventListener('change', e => {
     const k = e.target.dataset.k;
     if (!k || !/^\d\d:\d\d$/.test(e.target.value)) return;
-    const w = {...span(), [k]: e.target.value, date: new Date().toDateString()};
-    // A first race start (or one past the end): end it after the event's usual race length.
-    if (k === 'start' && (!custom() || hourOf('x ' + w.end) <= hourOf('x ' + w.start))) w.end = hm(Math.min(hourOf('x ' + w.start) + cfg.raceHours, 23 + 59 / 60));
+    const today = new Date().toDateString(), was = store.get(win());  // only what you've typed today: nothing filled in for you
+    const w = {...(was && was.date === today ? was : {}), [k]: e.target.value, date: today};
     store.set(win(), w);
     load();
   });
