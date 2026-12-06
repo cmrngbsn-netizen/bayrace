@@ -23,8 +23,10 @@ const conditions = (() => {
   const NOW_H = 3, win = () => `raceWindow:${event.id}`;
   const custom = () => { const w = store.get(win()); return w && w.date === new Date().toDateString() && w.start ? w : null; };  // set once it has a start
   const span = () => custom() || (() => { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; return {start: hm(h), end: hm(Math.min(h + NOW_H, 23 + 59 / 60))}; })();
-  const startH = () => hourOf('x ' + span().start), endH = () => { if (!span().end) return 24; const e = hourOf('x ' + span().end); return e > startH() ? e : 24; };  // no end yet: rest of the day
-  const ampm = h => { const m = Math.round(h * 60) % 1440, H = Math.floor(m / 60); return `${H % 12 || 12}:${pad(m % 60)} ${H < 12 ? 'AM' : 'PM'}`; };
+  // MAX_H: the longest race time; more hours than that and the wind chart's direction labels collide.
+  const MAX_H = 6, startH = () => hourOf('x ' + span().start);
+  const endH = () => { const s = startH(), e = span().end ? hourOf('x ' + span().end) : null; return Math.min(24, e != null && e > s ? Math.min(e, s + MAX_H) : s + MAX_H); };  // no end yet: MAX_H on
+  const ampm = h => { const m = Math.round(h * 60) % 1440, H = Math.floor(m / 60); return `${H % 12 || 12}:${pad(m % 60)}\u00a0${H < 12 ? 'AM' : 'PM'}`; };  // no break before AM/PM
 
   // fetch JSON; remember it on the device; fall back to the remembered copy when offline. A copy
   // younger than maxAge (ms) is used without asking again: tide and current predictions for a
@@ -121,7 +123,7 @@ const conditions = (() => {
       + (custom() ? `<span class="tlab">Race time</span><button type="button" class="btn${editing ? '' : ' alt'} trange" aria-expanded="${editing}">${ampm(startH())}–${end ? ampm(endH()) : '…'} <span aria-hidden="true">✎</span></button></div>`
         : `<button type="button" class="btn${editing ? '' : ' alt'} trange" aria-expanded="${editing}">Set race time <span aria-hidden="true">✎</span></button></div>`)
       + `<div class="tedit"${editing ? '' : ' hidden'}><label>Start <input type="time" step="300" data-k="start" value="${custom() ? start : ''}"></label>`
-      + `<label>End <input type="time" step="300" data-k="end" value="${custom() && end ? end : ''}"></label>${custom() ? '<button type="button" class="btn alt treset">Back to now</button>' : ''}</div>`;
+      + `<label>End <input type="time" step="300" data-k="end" value="${custom() && end ? end : ''}"></label>${custom() ? '<button type="button" class="btn alt treset">Clear</button>' : ''}</div>`;
     places.innerHTML = stops.map(s => `<button type="button" class="btn${s.a === picked ? '' : ' alt'}" aria-pressed="${s.a === picked}">${s.a.name}</button>`).join('');
     places.querySelectorAll('button').forEach((b, i) => b.onclick = () => { picked = stops[i].a; load(); });
     body.innerHTML = '<p class="cmuted">Loading…</p>';
@@ -244,6 +246,10 @@ const conditions = (() => {
     if (!k || !/^\d\d:\d\d$/.test(e.target.value)) return;
     const today = new Date().toDateString(), was = store.get(win());  // only what you've typed today: nothing filled in for you
     const w = {...(was && was.date === today ? was : {}), [k]: e.target.value, date: today};
+    if (w.start && w.end) {  // at most MAX_H long
+      const s = hourOf('x ' + w.start), t = hourOf('x ' + w.end);
+      if (t > s + MAX_H) { w.end = hm(Math.min(s + MAX_H, 23 + 59 / 60)); e.target.value = k === 'end' ? w.end : e.target.value; showStatus(`Race time can be up to ${MAX_H} hours: end set to ${ampm(hourOf('x ' + w.end))}`, 4000); }
+    }
     store.set(win(), w);
     load();
   });
